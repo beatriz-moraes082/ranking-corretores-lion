@@ -22,8 +22,14 @@ function nomeLimpo(s) {
   return (s || "").trim();
 }
 
+// Pessoas que a Lion pediu para tirar do painel (os leads delas seguem no total
+// da imobiliária, como os leads sem corretor). Nome sem acento e em minúsculas.
+const FORA_DO_PAINEL = new Set([
+  "adriano de souza aleixo", // pedido em 30/11/2026
+]);
+
 function ehPseudo(nome) {
-  return !nome || PSEUDO.has(nome.toUpperCase());
+  return !nome || PSEUDO.has(nome.toUpperCase()) || FORA_DO_PAINEL.has(semAcento(nome).replace(/\s+/g, " "));
 }
 
 // Lead perdido como "Lead Duplicado": é o mesmo cliente entrando de novo (outro
