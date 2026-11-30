@@ -10,7 +10,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fetchLeadsPorPeriodo, fetchVendidos, statusLimite, orcamento, buscasIncompletas, andamentoPeriodo, paginasPendentes } from "./src/supremo.mjs";
-import { agregar, escanearParados, agregarEvolucao } from "./src/aggregate.mjs";
+import { agregar, escanearParados, agregarEvolucao, nivelFunil } from "./src/aggregate.mjs";
 import { criarArmazem } from "./src/armazem.mjs";
 import { montarResumo, marcaResumo, tituloResumo, textoResumo, idsNoTexto, resumosAnteriores, criarTarefa } from "./src/resumo-propostas.mjs";
 
@@ -602,6 +602,24 @@ const server = createServer(async (req, res) => {
     if (url.pathname === "/api/status") {
       res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-cache" });
       return res.end(JSON.stringify(statusServidor(), null, 2));
+    }
+
+    // Diagnóstico das vendas nos leads guardados (sem consultar o Supremo e sem
+    // nome ou telefone de cliente): quantos leads há em cada situação/etapa e quais
+    // contam como Venda no funil sem estar na etapa Vendido.
+    if (url.pathname === "/api/diagnostico/vendas") {
+      const vistos = new Set(), situacoes = new Map(), foraDaEtapa = [];
+      for (const b of [...historico.values(), baseAnterior, baseAtual]) if (b) for (const l of b.rows) {
+        if (vistos.has(l.id)) continue;
+        vistos.add(l.id);
+        const nivel = nivelFunil(l);
+        const k = `${l.nome_situacao ?? ""}|${l.etapa ?? ""}|${l.nome_etapa ?? ""}`;
+        const g = situacoes.get(k) || { situacao: l.nome_situacao, etapa: l.etapa, nomeEtapa: l.nome_etapa, nivel, qtd: 0 };
+        g.qtd++; situacoes.set(k, g);
+        if (nivel === 4 && String(l.etapa ?? "") !== "4") foraDaEtapa.push({ id: l.id, corretor: l.nome_corretor, situacao: l.nome_situacao, etapa: l.etapa, nomeEtapa: l.nome_etapa, captura: dia(l.data_captura), vendidoPerdido: dia(l.data_vendido_perdido), valorVendido: l.valor_vendido, motivoPerda: l.motivo_perda });
+      }
+      res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
+      return res.end(JSON.stringify({ leads: vistos.size, situacoes: [...situacoes.values()].sort((a, b) => b.qtd - a.qtd), vendaForaDaEtapa: foraDaEtapa }));
     }
 
     if (url.pathname === "/api/equipes") {
