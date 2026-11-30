@@ -284,11 +284,11 @@ function renderRanking(d, perfis) {
     };
   }
   const kpis = [
-    { rot: "Leads no período", ico: "", cor: "var(--c3)", val: r.leads, sub: `${r.corretoresAtivos} corretores ativos` },
+    { rot: "Leads no período", ico: "", cor: "var(--c3)", val: r.leads, sub: `${r.corretoresAtivos} corretores ativos${r.duplicados ? ` · ${num(r.duplicados)} duplicados fora da conta` : ""}` },
     { rot: "Propostas", ico: "", cor: "var(--c2)", val: r.propostas ?? d.corretores.reduce((s, x) => s + (x.propostas || 0), 0), sub: "leads que chegaram em proposta" },
     { rot: "Vendas fechadas", ico: "", cor: "var(--gold)", val: r.vendas, sub: d.vendasIndisponiveis ? "aguardando o Supremo liberar" : `conversão ${r.conversaoGeral}%` },
     { rot: "VGV vendido", ico: "", cor: "var(--c4)", val: r.vgv, money: true, sub: `ticket ${brlK(r.ticketMedio)}` },
-    { rot: "Parados +15 dias", ico: "", cor: "var(--c5)", val: r.parados15d, sub: d.alertasProntos ? "precisam de ação" : "calculando…" },
+    { rot: "Parados +15 dias", ico: "", cor: "var(--c5)", val: r.parados15d, sub: d.alertasProntos ? `últimos ${d.alertaJanelaDias || 45} dias · não muda com o período` : "calculando…" },
   ];
   const kpiEl = document.createElement("section");
   kpiEl.className = "kpis";
@@ -615,6 +615,7 @@ function renderMetodo(perfis) {
     <li><b>Etapa pulada conta como passada.</b> Um lead que foi de Qualificado direto pra Visita conta também em Agendamento/Crédito. Lead perdido conta até a situação em que estava quando foi perdido.</li>
     <li><b>Taxa de passagem</b> = quantos chegaram na etapa ÷ quantos chegaram na etapa anterior. O <b>gargalo</b> é a passagem em que o corretor mais fica abaixo da equipe (só conta quando ele tem pelo menos ${MIN_GARGALO} leads na etapa anterior).</li>
     <li><b>Funil = leads recebidos no período.</b> Mostra até onde chegaram os leads capturados no intervalo, por isso a Venda do funil pode ser menor que "Vendas fechadas" (que conta pela data da venda, inclusive leads de meses anteriores). Leads muito recentes ainda não tiveram tempo de avançar.</li>
+    <li><b>Leads duplicados ficam fora das contas.</b> Lead perdido no Supremo com o motivo "Lead Duplicado" é o mesmo cliente entrando de novo, então não conta em volume, conversão nem funil. Ele continua aparecendo nos motivos de perda.</li>
     <li><b>A API só mostra a situação atual,</b> sem o histórico. Se o corretor não atualiza a situação no Supremo, o lead fica parado em Qualificado no funil.</li>
   </ul>`;
   fun.appendChild(cardF);

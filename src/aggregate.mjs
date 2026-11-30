@@ -26,6 +26,13 @@ function ehPseudo(nome) {
   return !nome || PSEUDO.has(nome.toUpperCase());
 }
 
+// Lead perdido como "Lead Duplicado": é o mesmo cliente entrando de novo (outro
+// formulário ou portal). Fica fora de volume, conversão e funil, senão o corretor
+// que recebe muito duplicado parece converter menos. Continua nos motivos de perda.
+export function ehDuplicado(l) {
+  return String(l.etapa ?? "") === "5" && semAcento(l.motivo_perda) === "lead duplicado";
+}
+
 function mediana(arr) {
   if (!arr.length) return null;
   const s = [...arr].sort((a, b) => a - b);
@@ -131,7 +138,13 @@ export function agregar({ leadsPeriodo, vendidos, periodo, agora }) {
   };
 
   // --- Leads do periodo (volume, movimentacao, velocidade, funil, perdas, alertas) ---
+  let duplicados = 0;
   for (const l of leadsPeriodo) {
+    if (ehDuplicado(l)) {
+      duplicados++;
+      motivos.set(l.motivo_perda, (motivos.get(l.motivo_perda) || 0) + 1);
+      continue;
+    }
     const corretor = nomeLimpo(l.nome_corretor);
     const qualificador = nomeLimpo(l.nome_qualificador);
     const etapa = String(l.etapa ?? "");
@@ -285,13 +298,14 @@ export function agregar({ leadsPeriodo, vendidos, periodo, agora }) {
       fim: dataLocal(fim),
     },
     resumo: {
-      leads: leadsPeriodo.length,
+      leads: leadsPeriodo.length - duplicados,
+      duplicados,
       vendas: totalVendas,
       vgv: totalVgv,
       ticketMedio: totalVendas ? Math.round(totalVgv / totalVendas) : 0,
       corretoresAtivos: listaCorretores.filter((c) => c.leads > 0).length,
       parados15d: alertas.length,
-      conversaoGeral: leadsPeriodo.length ? +(100 * totalVendas / leadsPeriodo.length).toFixed(1) : 0,
+      conversaoGeral: leadsPeriodo.length - duplicados ? +(100 * totalVendas / (leadsPeriodo.length - duplicados)).toFixed(1) : 0,
     },
     etapasFunil: ETAPAS_FUNIL,
     corretores: listaCorretores,
@@ -319,7 +333,7 @@ export function agregarEvolucao({ leads, vendidos, janelas }) {
 
   for (const l of leads) {
     const corretor = nomeLimpo(l.nome_corretor);
-    if (ehPseudo(corretor)) continue;
+    if (ehPseudo(corretor) || ehDuplicado(l)) continue;
     const d = parseData(l.data_captura);
     const nivel = nivelFunil(l);
     for (const [k, { ini, fim }] of Object.entries(lim)) {
