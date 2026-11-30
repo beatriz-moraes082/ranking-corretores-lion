@@ -289,13 +289,11 @@ async function renovar() {
     if (!vendidosCache) await buscarVendidosRecentes(); // a completa vem de madrugada
     if (!baseValida(baseAnterior, f.anterior)) await buscarBase("anterior");
     // 1b) a base guardada parou num dia anterior (servidor dormiu): primeiro os dias
-    //     que faltam (poucas páginas) e as vendas, se passaram de 1 dia; o mês
-    //     inteiro vem depois, para atualizar a situação dos leads mais antigos
+    //     que faltam e as vendas recentes, se passaram de 1 dia (poucas páginas);
+    //     o mês inteiro vem depois, para atualizar a situação dos leads mais antigos
     const ultimoDia = isoDate(new Date(Math.max(baseAtual.ts, baseAtual.tsHoje || 0)));
-    if (ultimoDia < m.hoje) {
-      await buscarHoje(ultimoDia < f.atual.inicio ? f.atual.inicio : ultimoDia);
-      if (Date.now() - vendidosCache.ts > 24 * 60 * 60 * 1000) await buscarVendidosRecentes();
-    }
+    if (ultimoDia < m.hoje) await buscarHoje(ultimoDia < f.atual.inicio ? f.atual.inicio : ultimoDia);
+    if (Date.now() - vendidosCache.ts > 24 * 60 * 60 * 1000) await buscarVendidosRecentes();
     // 2) mês atual completo nos horários da agenda (8h, 12h, 17h), uma vez cada
     if (m.expediente && m.slot && baseAtual.slot !== m.slot) {
       await buscarBase("atual");
