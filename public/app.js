@@ -398,6 +398,25 @@ function renderRanking(d, perfis) {
   sec4.appendChild(box);
   c.appendChild(sec4);
 
+  /* Vendas marcadas na situação, mas sem a etapa Vendido no Supremo */
+  const pend = (d.vendasARegistrar || []).filter((v) => naEquipe(v.corretor));
+  const sec5 = document.createElement("section");
+  sec5.className = "secao";
+  sec5.innerHTML = `<div class="secao-hd"><h2>Vendas a registrar no Supremo</h2><span>situação "Venda", mas fora da etapa Vendido · não contam nas vendas do ranking · leads dos últimos 12 meses</span></div>
+    <p class="nota-secao">Para contar no ranking, o corretor precisa mover o lead para a etapa <b>Vendido</b> e preencher o valor e a data da venda. Se não houve venda, é só corrigir a situação.</p>`;
+  const box5 = document.createElement("div");
+  box5.className = "alertas-box";
+  box5.innerHTML = pend.length ? pend.map((v) => `
+    <div class="alerta-row">
+      <div class="alerta-dias pendente"><b>${esc(v.captura.slice(8, 10))}/${esc(v.captura.slice(5, 7))}</b><span>${esc(v.captura.slice(0, 4))}</span></div>
+      <div class="alerta-info">
+        <div class="l">${esc(v.lead)} <span class="alerta-tel">· lead #${esc(v.id)}</span></div>
+        <div class="m"><span class="tag-corr">${esc(v.corretor)}</span> · situação ${esc(v.situacao)}${v.etapa ? " · " + esc(v.etapa) : ""}</div>
+      </div>
+    </div>`).join("") : `<div class="vazio">Nenhuma venda pendente de registro.</div>`;
+  sec5.appendChild(box5);
+  c.appendChild(sec5);
+
   /* count-up (números-herói dos KPIs e do pódio) */
   c.querySelectorAll("[data-cu]").forEach((el) => {
     const alvo = Number(el.dataset.cu);

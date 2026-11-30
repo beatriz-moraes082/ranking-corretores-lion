@@ -499,8 +499,27 @@ async function calcularRanking(inicio, fim) {
   return aplicarAlertas(data);
 }
 
+// Leads com situação "Venda" fora da etapa Vendido (e não perdidos), em toda a
+// janela guardada: o corretor marcou a venda mas não concluiu no Supremo, então
+// ela não conta no ranking. Aparece no painel para os gestores cobrarem.
+function vendasARegistrar() {
+  if (memo.has("vendasARegistrar")) return memo.get("vendasARegistrar");
+  const vistos = new Set(), out = [];
+  for (const b of [...historico.values(), baseAnterior, baseAtual]) if (b) for (const l of b.rows) {
+    if (vistos.has(l.id)) continue;
+    vistos.add(l.id);
+    const etapa = String(l.etapa ?? "");
+    if (nivelFunil(l) !== 4 || etapa === "4" || etapa === "5") continue;
+    out.push({ id: l.id, lead: (l.nome_pessoa || "").trim() || "(sem nome)", corretor: (l.nome_corretor || "").trim(), captura: dia(l.data_captura), situacao: (l.nome_situacao || "").trim(), etapa: l.nome_etapa });
+  }
+  out.sort((a, b) => b.captura.localeCompare(a.captura));
+  memo.set("vendasARegistrar", out);
+  return out;
+}
+
 // Sobrepõe os leads parados (janela de ALERTA_DIAS dias) em qualquer período.
 function aplicarAlertas(data) {
+  data.vendasARegistrar = vendasARegistrar();
   const a = alertasAtuais();
   data.alertaJanelaDias = ALERTA_DIAS;
   data.alertasProntos = !!a;
