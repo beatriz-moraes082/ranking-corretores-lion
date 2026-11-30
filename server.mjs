@@ -324,7 +324,8 @@ async function renovar() {
 
 // --- resumo semanal de propostas x campanhas (tarefa no ClickUp) ---
 // Toda segunda (RESUMO_DIA) a partir das 9h (RESUMO_HORA), depois que o mês atual
-// foi baixado no dia. Só cria a tarefa se houver proposta nova.
+// foi baixado no dia. Só cria a tarefa se houver proposta nova. Se a segunda
+// falhar (servidor dormindo, Supremo bloqueado), tenta de terça a sábado.
 const RESUMO = {
   token: process.env.CLICKUP_TOKEN,
   lista: process.env.CLICKUP_LISTA_PROPOSTAS,
@@ -335,9 +336,13 @@ const RESUMO = {
 };
 const resumoAtivo = !!(RESUMO.token && RESUMO.lista);
 let resumoFeito = null, resumoTentativa = 0, resumoUltimo = null, resumoErro = null;
+// Semana anterior ao dia do resumo (segunda) desta semana. De terça a sábado
+// continua sendo a mesma semana: assim uma segunda que falhou é recuperada depois.
+const diasDesdeResumo = (agora) => (agora.getDay() - RESUMO.dia + 7) % 7;
 function semanaPassada(agora = new Date()) {
-  const fim = new Date(agora); fim.setDate(agora.getDate() - 1);
-  const inicio = new Date(agora); inicio.setDate(agora.getDate() - 7);
+  const ref = new Date(agora); ref.setDate(agora.getDate() - diasDesdeResumo(agora));
+  const fim = new Date(ref); fim.setDate(ref.getDate() - 1);
+  const inicio = new Date(ref); inicio.setDate(ref.getDate() - 7);
   return { inicio: isoDate(inicio), fim: isoDate(fim) };
 }
 function calcularResumo(jaEnviados, agora = new Date()) {
@@ -350,7 +355,10 @@ async function resumoSemanal(agora = new Date()) {
   if (!resumoAtivo) return;
   const m = momento(agora);
   const semana = semanaPassada(agora).inicio;
-  if (resumoFeito === semana || agora.getDay() !== RESUMO.dia || agora.getHours() < RESUMO.hora || !m.expediente) return;
+  // no dia do resumo a partir de RESUMO_HORA; nos 5 dias seguintes, recupera se faltou
+  // (a tarefa da semana já criada no ClickUp evita duplicar)
+  const dias = diasDesdeResumo(agora);
+  if (resumoFeito === semana || dias > 5 || (dias === 0 && agora.getHours() < RESUMO.hora) || !m.expediente) return;
   // dados do dia: base do mês baixada hoje e mês anterior presente
   if (!baseAtual || baseAtual.dia !== m.hoje || !baseAnterior) return;
   if (Date.now() - resumoTentativa < 60 * 60 * 1000) return; // falhou há pouco: tenta de hora em hora
