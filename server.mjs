@@ -64,7 +64,7 @@ const MAX_PERIODOS = 12; // períodos fora das bases (raros) ficam num cache pr�
 
 let baseAtual = null;    // { ts, inicio, fim, rows }
 let baseAnterior = null; // { ts, inicio, fim, rows }
-let vendidosCache = null; // { ts, rows }
+let vendidosCache = null; // { ts, tsCompleto, rows }
 const avulsos = new Map(); // "inicio|fim" -> { ts, data } (períodos fora das bases)
 const linhasAvulsas = new Map(); // "inicio|fim" -> leads recém-baixados, até virarem ranking em avulsos
 const emVoo = new Map();   // dedupe de buscas simultâneas
@@ -167,11 +167,31 @@ function buscarHoje(desde = momento().hoje) {
     persistir();
   });
 }
+// Vendas: o Supremo devolve a lista pela data de captura (lead mais novo primeiro).
+// As 2 primeiras páginas já cobrem os leads captados nos últimos ~2 anos, onde estão
+// quase todas as vendas novas: no dia a dia só elas (segundos, em vez de ~50 min
+// das 26 páginas). A lista completa, uma vez por semana de madrugada, traz a venda
+// rara de lead antigo e tira as vendas desfeitas.
+const VENDAS_PAGINAS_RECENTES = 2;
+const VENDAS_COMPLETA_A_CADA = 7 * 24 * 60 * 60 * 1000;
+const vendasCompletaEm = () => vendidosCache?.tsCompleto ?? vendidosCache?.ts ?? 0;
 function buscarVendidos() {
   return umaVez("vendidos", async () => {
     const { rows } = await fetchVendidos(TOKEN);
-    vendidosCache = { ts: Date.now(), rows: enxugar(rows) };
+    vendidosCache = { ts: Date.now(), tsCompleto: Date.now(), rows: enxugar(rows) };
     memo.clear();
+    persistir();
+    return vendidosCache;
+  });
+}
+function buscarVendidosRecentes() {
+  return umaVez("vendidos:recentes", async () => {
+    const { rows } = await fetchVendidos(TOKEN, { maxPaginas: VENDAS_PAGINAS_RECENTES, rotulo: "recentes" });
+    const porId = new Map((vendidosCache?.rows || []).map((r) => [String(r.id), r]));
+    for (const r of enxugar(rows)) porId.set(String(r.id), r);
+    vendidosCache = { ts: Date.now(), tsCompleto: vendasCompletaEm(), rows: [...porId.values()] };
+    memo.clear();
+    console.log(`  [dados] vendas recentes atualizadas: ${rows.length} (lista com ${vendidosCache.rows.length})`);
     persistir();
     return vendidosCache;
   });
@@ -266,7 +286,7 @@ async function renovar() {
     }
     // 1) falta alguma base (servidor acabou de subir ou virou o mês): busca já
     if (!baseValida(baseAtual, f.atual)) await buscarBase("atual");
-    if (!vendidosCache) await buscarVendidos();
+    if (!vendidosCache) await buscarVendidosRecentes(); // a completa vem de madrugada
     if (!baseValida(baseAnterior, f.anterior)) await buscarBase("anterior");
     // 1b) a base guardada parou num dia anterior (servidor dormiu): primeiro os dias
     //     que faltam (poucas páginas) e as vendas, se passaram de 1 dia; o mês
@@ -274,12 +294,12 @@ async function renovar() {
     const ultimoDia = isoDate(new Date(Math.max(baseAtual.ts, baseAtual.tsHoje || 0)));
     if (ultimoDia < m.hoje) {
       await buscarHoje(ultimoDia < f.atual.inicio ? f.atual.inicio : ultimoDia);
-      if (Date.now() - vendidosCache.ts > 24 * 60 * 60 * 1000) await buscarVendidos();
+      if (Date.now() - vendidosCache.ts > 24 * 60 * 60 * 1000) await buscarVendidosRecentes();
     }
     // 2) mês atual completo nos horários da agenda (8h, 12h, 17h), uma vez cada
     if (m.expediente && m.slot && baseAtual.slot !== m.slot) {
       await buscarBase("atual");
-      if (m.slotHora === 17) await buscarVendidos();
+      if (m.slotHora === 17) await buscarVendidosRecentes();
     }
     // 3) leads de hoje a cada 30 min no expediente
     else if (m.expediente && Date.now() - (baseAtual.tsHoje || baseAtual.ts) >= HOJE_A_CADA) await buscarHoje();
@@ -287,7 +307,8 @@ async function renovar() {
     //    acordado; senão, junto da janela das 17h
     const anteriorDeOntem = (baseAnterior.dia || "") < m.hoje;
     if (anteriorDeOntem && (!m.expediente || m.slotHora === 17)) await buscarBase("anterior");
-    if (Date.now() - vendidosCache.ts > 24 * 60 * 60 * 1000) await buscarVendidos();
+    if (Date.now() - vendidosCache.ts > 24 * 60 * 60 * 1000) await buscarVendidosRecentes();
+    if (!m.expediente && Date.now() - vendasCompletaEm() > VENDAS_COMPLETA_A_CADA) await buscarVendidos();
     erroAgenda = null;
   } catch (e) {
     erroAgenda = { em: Date.now(), msg: e.message };
@@ -366,7 +387,7 @@ function statusServidor() {
   const lim = statusLimite();
   return {
     agora: h(Date.now()), ligadoDesde: h(iniciouEm), agenda: momento(),
-    baseAtual: b(baseAtual), baseAnterior: b(baseAnterior), vendidos: vendidosCache && { qtd: vendidosCache.rows.length, em: h(vendidosCache.ts) },
+    baseAtual: b(baseAtual), baseAnterior: b(baseAnterior), vendidos: vendidosCache && { qtd: vendidosCache.rows.length, em: h(vendidosCache.ts), completaEm: h(vendasCompletaEm()) },
     renovando, renovandoDesde: renovando ? h(renovandoDesde) : null, ultimaAgenda: h(ultimaAgenda),
     erroAgenda: erroAgenda && { em: h(erroAgenda.em), msg: erroAgenda.msg }, buscasEmAndamento: [...emVoo.keys()],
     supremo: { pausadoAte: lim.pausado ? h(lim.retomaEm) : null, ultimoSucesso: h(lim.ultimoSucesso), ultimo429: h(lim.ultimo429), consultasDesdeQueLigou: lim.consultas },
@@ -464,11 +485,10 @@ async function calcularRanking(inicio, fim) {
     }
     // Sem a lista de vendidos (bloqueio no meio da busca), o ranking sai mesmo assim
     // com os leads já baixados; só as vendas ficam marcadas como indisponíveis.
-    // Com o orçamento de consultas, a lista de vendidos pode levar quase 1 h para
-    // chegar; o ranking não espera: sai sem as vendas e a busca segue em segundo plano.
+    // O ranking não espera a lista: sai sem as vendas e a busca segue em segundo plano.
     let vendidos = vendidosCache?.rows, semVendas = false;
     if (!vendidos) {
-      buscarVendidos().catch(() => {});
+      buscarVendidosRecentes().catch(() => {});
       vendidos = []; semVendas = true;
     }
     data = agregar({ leadsPeriodo, vendidos, periodo: { inicio: new Date(`${inicio}T00:00:00`), fim: new Date(`${fim}T23:59:59`) }, agora: new Date() });

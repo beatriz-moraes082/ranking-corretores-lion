@@ -162,8 +162,10 @@ export function paginasPendentes() {
 // validade: por quanto tempo as páginas já baixadas servem para retomar (meses
 // antigos mudam pouco e podem levar mais de uma noite). parar: interrompe entre
 // uma página e outra (ex.: busca noturna quando começa o expediente).
-export async function fetchAll(resource, token, filtros = {}, { maxPaginas = 5000, validade = PROGRESSO_TTL, parar = null } = {}) {
-  const chave = `${resource}${qs(filtros)}`;
+// rotulo: separa o andamento de buscas com o mesmo filtro e tamanhos diferentes
+// (ex.: só as primeiras páginas de vendas x a lista completa).
+export async function fetchAll(resource, token, filtros = {}, { maxPaginas = 5000, validade = PROGRESSO_TTL, parar = null, rotulo = "" } = {}) {
+  const chave = `${resource}${qs(filtros)}${rotulo ? `#${rotulo}` : ""}`;
   let prog = progresso.get(chave);
   if (!prog || Date.now() - prog.ts > validade) { prog = { ts: Date.now(), totalPaginas: null, paginas: new Map() }; progresso.set(chave, prog); }
   if (!prog.paginas.has(1)) {
@@ -193,6 +195,7 @@ export function fetchLeadsPorPeriodo(token, dataInicio, dataFim, opts = {}) {
 }
 
 // Todos os leads vendidos (etapa 4). Sao poucos (~500), pode buscar completo e cachear.
+// O Supremo devolve a lista pela data de captura, do lead mais novo ao mais antigo.
 export function fetchVendidos(token, opts = {}) {
   return fetchAll("leads", token, { etapa: 4 }, opts);
 }
