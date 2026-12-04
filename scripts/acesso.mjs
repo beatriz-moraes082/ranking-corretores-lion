@@ -28,14 +28,49 @@ function ler() {
 }
 const gravar = (cfg) => writeFileSync(ARQ, JSON.stringify(cfg, null, 2) + "\n", { mode: 0o600 });
 
-// Lê a senha sem mostrar na tela (ou de ACESSO_SENHA, para testes).
+// Lê a senha sem mostrar o que foi digitado: aparece um * por letra, para a pessoa
+// ver que está digitando. Enter confirma, Backspace apaga, Ctrl-C cancela.
+// (ACESSO_SENHA substitui a pergunta, só para testes.)
 function perguntarSenha(texto) {
   if (process.env.ACESSO_SENHA) return Promise.resolve(process.env.ACESSO_SENHA);
+  const entrada = process.stdin;
+  if (!entrada.isTTY) throw new Error("Rode este comando num terminal (ele precisa ler a senha do teclado).");
   return new Promise((ok) => {
-    const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
-    rl._writeToOutput = (s) => { if (s.includes(texto)) rl.output.write(s); };
-    rl.question(texto, (r) => { rl.close(); process.stdout.write("\n"); ok(r); });
+    let senha = "";
+    process.stdout.write(texto);
+    entrada.setRawMode(true);
+    entrada.resume();
+    entrada.setEncoding("utf8");
+    const tecla = (dados) => {
+      for (const ch of dados) {
+        if (ch === "\r" || ch === "\n") {
+          entrada.setRawMode(false); entrada.pause(); entrada.removeListener("data", tecla);
+          process.stdout.write("\n");
+          return ok(senha);
+        }
+        if (ch === "\u0003") { process.stdout.write("\ncancelado\n"); process.exit(130); }
+        if (ch === "\u007f" || ch === "\b") {
+          if (senha.length) { senha = senha.slice(0, -1); process.stdout.write("\b \b"); }
+          continue;
+        }
+        if (ch < " ") continue; // outras teclas de controle
+        senha += ch;
+        process.stdout.write("*");
+      }
+    };
+    entrada.on("data", tecla);
   });
+}
+
+// Pede a senha até vir uma válida e repetida igual (não sai do programa por engano).
+async function lerSenhaNova(usuario) {
+  for (;;) {
+    const senha = await perguntarSenha(`Senha para ${usuario}: `);
+    if (senha.length < 8) { console.log("  A senha precisa de pelo menos 8 caracteres. Tente de novo.\n"); continue; }
+    if (process.env.ACESSO_SENHA) return senha;
+    if ((await perguntarSenha("Repita a senha: ")) !== senha) { console.log("  As duas não ficaram iguais. Tente de novo.\n"); continue; }
+    return senha;
+  }
 }
 
 const [cmd, ...args] = process.argv.slice(2);
@@ -47,9 +82,8 @@ if (cmd === "adicionar") {
   if (!usuario || !equipe || !nome) throw new Error('Use: adicionar <usuario> <equipe|*> "<Nome>"');
   if (!/^[a-z0-9._-]{3,30}$/.test(usuario)) throw new Error("Usuário: 3 a 30 letras minúsculas, números, ponto, hífen ou _");
   if (equipe !== "*" && !equipes.includes(equipe)) throw new Error(`Equipe "${equipe}" não existe. Use: ${equipes.join(", ")} ou *`);
-  const senha = await perguntarSenha(`Senha para ${usuario}: `);
-  if (senha.length < 8) throw new Error("A senha precisa de pelo menos 8 caracteres.");
-  if (!process.env.ACESSO_SENHA && (await perguntarSenha("Repita a senha: ")) !== senha) throw new Error("As senhas não conferem.");
+  console.log(`\n== ${nome} (${equipe === "*" ? "todas as equipes" : `equipe ${equipe}`}) ==`);
+  const senha = await lerSenhaNova(usuario);
   cfg.usuarios = cfg.usuarios.filter((u) => u.usuario !== usuario);
   cfg.usuarios.push({ usuario, nome, equipe, senha: gerarHash(senha) });
   gravar(cfg);
