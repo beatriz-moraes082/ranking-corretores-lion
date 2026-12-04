@@ -4,7 +4,8 @@
 // Paginacao: resposta { data:[...], paginaAtual, porPagina(=20 fixo), totalPaginas, total }
 //            navega com ?pagina=N. Filtros de /leads: data_inicio, data_fim, id_corretor, etapa.
 
-const BASE = "https://api.supremocrm.com.br/v1";
+// SUPREMO_URL: só para testes locais com um Supremo de mentira (não consultar o de verdade).
+const BASE = process.env.SUPREMO_URL || "https://api.supremocrm.com.br/v1";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

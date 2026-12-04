@@ -9,3 +9,6 @@ node_modules/
 .deploy-hook
 previa-tv/
 public/_mock/
+
+# acessos do painel (hashes das senhas, chave da TV): vão só para o Render
+acesso.local.json

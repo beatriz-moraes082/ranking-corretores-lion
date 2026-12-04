@@ -76,6 +76,20 @@ const SCORE_DIMS = [DIMS[1], DIM_PROPOSTAS, DIMS[2], DIMS[5]];
 const PESOS = { vendas: 0.35, propostas: 0.3, conversao: 0.2, consist: 0.15 };
 
 function calcularPerfis(corretores) {
+  // O servidor manda a nota (score) e as dimensões já calculadas com a imobiliária
+  // inteira (src/perfis.mjs). O gerente recebe só a própria equipe, então não dá pra
+  // calcular aqui. O cálculo local abaixo só serve para dados guardados de antes.
+  if (corretores.some((c) => c.dims)) {
+    const perfis = corretores.filter((c) => c.leads > 0 && c.dims).map((c) => {
+      const ord = [...DIMS].sort((a, b) => c.dims[b.key] - c.dims[a.key]);
+      return {
+        c, dims: c.dims, score: c.score,
+        fortes: ord.slice(0, 2).map((d) => ({ label: d.label, v: d.disp(c) })),
+        melhorar: ord.slice(-2).reverse().map((d) => ({ label: d.label, v: d.disp(c) })),
+      };
+    });
+    return perfis.sort((a, b) => b.score - a.score);
+  }
   const cohort = corretores.filter((c) => c.leads > 0);
   if (!cohort.length) return [];
   // min/max por dimensão (ignora null)
@@ -158,8 +172,12 @@ function radarSVG(dims, cor) {
 // esses dados em vez de ficar em "Carregando…".
 const CACHE_LOCAL = "elite-lion-ultimo";
 function chaveDados(inicio, fim) { return `${inicio}|${fim}`; }
-function lerLocal(nome) { try { return JSON.parse(localStorage.getItem(`${CACHE_LOCAL}-${nome}`) || "null"); } catch { return null; } }
-function salvarLocal(nome, valor) { try { localStorage.setItem(`${CACHE_LOCAL}-${nome}`, JSON.stringify(valor)); } catch {} }
+const donoLocal = () => (estado.eu ? `${estado.eu.papel}-${estado.eu.equipe || "todas"}` : "aberto");
+function lerLocal(nome) { try { return JSON.parse(localStorage.getItem(`${CACHE_LOCAL}-${donoLocal()}-${nome}`) || "null"); } catch { return null; } }
+function salvarLocal(nome, valor) { try { localStorage.setItem(`${CACHE_LOCAL}-${donoLocal()}-${nome}`, JSON.stringify(valor)); } catch {} }
+function limparLocal() { try { Object.keys(localStorage).filter((k) => k.startsWith(CACHE_LOCAL)).forEach((k) => localStorage.removeItem(k)); } catch {} }
+// Sessão vencida ou senha trocada: volta para o login.
+function semLogin(r) { if (r.status === 401) { location.replace("/login"); return true; } return false; }
 let retentativa = null;
 
 async function carregar({ soft = false } = {}) {
@@ -181,6 +199,7 @@ async function carregar({ soft = false } = {}) {
   }
   try {
     const r = await fetch(`/api/ranking?inicio=${inicio}&fim=${fim}`, { signal: AbortSignal.timeout(90000) });
+    if (semLogin(r)) return;
     const data = await r.json();
     if (!r.ok) throw new Error(data.detalhe || data.erro || "Falha");
     if (r.status === 202) return mostrarPreparando(data, chave);
@@ -245,7 +264,7 @@ function renderSeletorEquipe() {
   const sel = $("#equipeSel");
   const equipes = estado.data?.equipes || [];
   if (estado.equipe && !equipes.some((e) => e.id === estado.equipe)) estado.equipe = "";
-  sel.classList.toggle("oculto", !equipes.length);
+  sel.classList.toggle("oculto", !equipes.length || estado.eu?.papel === "gerente");
   sel.innerHTML = `<option value="">Toda a imobiliária</option>` +
     equipes.map((e) => `<option value="${esc(e.id)}">${esc(e.nome)}${e.gerente ? ` · ${esc(e.gerente)}` : ""}</option>`).join("");
   sel.value = estado.equipe;
@@ -743,7 +762,8 @@ function renderFunil(d) {
   const refNome = eq ? "equipe" : "imob.";
   const corretores = d.corretores.filter((x) => naEquipe(x.nome) && x.funil && x.leads > 0);
   const fGrupo = somaFunil(corretores.map((x) => x.funil));
-  const fImob = somaFunil(d.corretores.filter((x) => x.funil).map((x) => x.funil));
+  // gerente recebe só a equipe: a soma da imobiliária vem pronta do servidor
+  const fImob = d.funilImobiliaria || somaFunil(d.corretores.filter((x) => x.funil).map((x) => x.funil));
   if (estado.corretorSel && !corretores.some((x) => x.nome === estado.corretorSel)) estado.corretorSel = "";
   const sel = corretores.find((x) => x.nome === estado.corretorSel);
   const idxCor = Object.fromEntries([...d.corretores].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")).map((x, i) => [x.nome, i]));
@@ -755,8 +775,9 @@ function renderFunil(d) {
   // Uma lista só: imobiliária, equipes (filtram o painel todo, como o seletor do
   // topo) e corretores. Valores de equipe vêm como "eq:<id>".
   const equipes = d.equipes || [];
-  const optEquipes = equipes.length ? `<optgroup label="Equipes">
-      <option value="eq:" ${!eq && !sel ? "selected" : ""}>Toda a imobiliária (resultado geral)</option>
+  const gerente = estado.eu?.papel === "gerente";
+  const optEquipes = equipes.length ? `<optgroup label="${gerente ? "Equipe" : "Equipes"}">
+      ${gerente ? "" : `<option value="eq:" ${!eq && !sel ? "selected" : ""}>Toda a imobiliária (resultado geral)</option>`}
       ${equipes.map((e) => `<option value="eq:${esc(e.id)}" ${eq && eq.id === e.id && !sel ? "selected" : ""}>${esc(e.nome)}${e.gerente ? ` · ${esc(e.gerente)}` : ""} (resultado da equipe)</option>`).join("")}
     </optgroup>` : `<option value="eq:" ${!sel ? "selected" : ""}>Toda a imobiliária (resultado geral)</option>`;
   top.innerHTML = `<label>Ver funil de
@@ -900,7 +921,7 @@ function renderFunil(d) {
 async function carregarEquipes() {
   try {
     const r = await fetch("/api/equipes", { signal: AbortSignal.timeout(15000) });
-    if (!r.ok) return;
+    if (semLogin(r) || !r.ok) return;
     estado.equipes = await r.json();
     if (estado.data) { estado.data.equipes = estado.equipes; render(); }
   } catch {}
@@ -909,6 +930,7 @@ async function carregarEquipes() {
 async function carregarEvolucao() {
   try {
     const r = await fetch("/api/evolucao");
+    if (semLogin(r)) return;
     if (r.status === 202) return; // ainda calculando no servidor; tenta de novo no próximo ciclo
     const ev = await r.json();
     if (!r.ok) throw new Error(ev.detalhe || ev.erro || "Falha");
@@ -1271,9 +1293,42 @@ if ("serviceWorker" in navigator) {
   $("#inicio").value = isoDate(new Date(hoje.getFullYear(), hoje.getMonth(), 1));
 })();
 
-aplicarModo();
-carregarEquipes();
-carregar();
-carregarEvolucao();
-// auto-refresh para o modo TV
-setInterval(() => { carregarEquipes(); carregar({ soft: true }); carregarEvolucao(); }, 3 * 60 * 1000);
+// Quem entrou (login dos gerentes). Gerente: fica preso na própria equipe e abre
+// no Ranking. Sem login ativo no servidor, o painel funciona aberto como antes.
+async function carregarEu() {
+  // dados guardados antes do login existir (sem dono): apaga
+  try { ["ranking", "evolucao"].forEach((n) => localStorage.removeItem(`${CACHE_LOCAL}-${n}`)); } catch {}
+  try {
+    const r = await fetch("/api/eu", { signal: AbortSignal.timeout(60000) });
+    if (semLogin(r)) return false;
+    if (r.ok) estado.eu = await r.json();
+  } catch {} // sem conexão: segue com os dados guardados
+  const eu = estado.eu;
+  if (eu?.papel === "gerente") {
+    estado.equipe = eu.equipe;
+    if (!viewUrl || viewUrl === "tv") estado.view = "ranking";
+    document.querySelector('.view-tab[data-view="tv"]')?.classList.add("oculto");
+  }
+  if (eu?.loginAtivo && eu.papel !== "tv") {
+    const b = document.createElement("button");
+    b.className = "btn sair"; b.type = "button"; b.textContent = "Sair";
+    b.title = eu.equipeNome ? `${eu.nome} · ${eu.equipeNome}` : eu.nome || "";
+    b.addEventListener("click", async () => {
+      limparLocal();
+      await fetch("/api/sair", { method: "POST" }).catch(() => {});
+      location.replace("/login");
+    });
+    $(".controls").appendChild(b);
+  }
+  return true;
+}
+
+(async () => {
+  if (!(await carregarEu())) return;
+  aplicarModo();
+  carregarEquipes();
+  carregar();
+  carregarEvolucao();
+  // auto-refresh para o modo TV
+  setInterval(() => { carregarEquipes(); carregar({ soft: true }); carregarEvolucao(); }, 3 * 60 * 1000);
+})();

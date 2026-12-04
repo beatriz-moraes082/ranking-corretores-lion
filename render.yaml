@@ -15,6 +15,10 @@ services:
         value: "22"
       - key: SUPREMO_TOKEN
         sync: false   # o Render pede este valor na hora (fica guardado como segredo)
+      # Login dos gerentes + link da TV (gerado por: node scripts/acesso.mjs render).
+      # Sem ele o painel fica aberto.
+      - key: ACESSO_JSON
+        sync: false
       - key: BASE_TTL_MIN
         value: "30"
       - key: ALERTA_DIAS

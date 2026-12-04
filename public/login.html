@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Entrar · Elite Lion</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="theme-color" content="#121211" />
+  <link rel="icon" type="image/png" sizes="48x48" href="/icons/favicon-48.png" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script>
+    try { document.documentElement.setAttribute("data-theme", localStorage.getItem("tema") || "dark"); } catch {}
+  </script>
+  <style>
+    body { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; background: var(--bg); color: var(--txt); font-family: var(--font-body); }
+    .login { width: 100%; max-width: 380px; display: grid; gap: 28px; }
+    .login-logo { height: 44px; justify-self: center; }
+    :root[data-theme="dark"] .login-logo.claro, :root[data-theme="light"] .login-logo.escuro { display: none; }
+    .login-card { background: var(--card-grad); border: 1px solid var(--line); border-radius: var(--radius); padding: 28px 24px; box-shadow: var(--shadow); display: grid; gap: 18px; }
+    .login-card h1 { font-family: var(--font-disp); font-weight: 800; font-size: 22px; letter-spacing: -0.01em; }
+    .login-card p { color: var(--txt-dim); font-size: 14px; line-height: 1.5; margin-top: -10px; }
+    .campo { display: grid; gap: 6px; }
+    .campo label { font-size: 13px; font-weight: 600; color: var(--txt-dim); }
+    .campo input { font: inherit; font-size: 16px; color: var(--txt); background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: 12px; padding: 12px 14px; outline: none; transition: border-color .15s, box-shadow .15s; }
+    .campo input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 25%, transparent); }
+    .entrar { font: inherit; font-weight: 700; font-size: 15px; color: #fff; background: var(--clay); border: 0; border-radius: 12px; padding: 13px; cursor: pointer; transition: filter .15s, transform .1s; }
+    .entrar:hover { filter: brightness(1.08); }
+    .entrar:active { transform: translateY(1px); }
+    .entrar:disabled { opacity: .6; cursor: default; }
+    .erro-login { color: var(--red); font-size: 14px; min-height: 1.2em; }
+    .rodape-login { text-align: center; color: var(--txt-faint); font-size: 12px; }
+  </style>
+</head>
+<body>
+  <main class="login">
+    <img class="login-logo escuro" src="/logo-lion-branco.png" alt="Lion Negócios Imobiliários" />
+    <img class="login-logo claro" src="/logo-lion-preto.png" alt="Lion Negócios Imobiliários" />
+    <form class="login-card" id="form" autocomplete="on">
+      <h1>Elite Lion</h1>
+      <p>Entre com o usuário e a senha que você recebeu para ver o painel da sua equipe.</p>
+      <div class="campo">
+        <label for="usuario">Usuário</label>
+        <input id="usuario" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required />
+      </div>
+      <div class="campo">
+        <label for="senha">Senha</label>
+        <input id="senha" name="password" type="password" autocomplete="current-password" required />
+      </div>
+      <div class="erro-login" id="erro" role="alert"></div>
+      <button class="entrar" id="entrar" type="submit">Entrar</button>
+    </form>
+    <div class="rodape-login">Esqueceu a senha? Fale com a Trilha.</div>
+  </main>
+  <script>
+    const form = document.getElementById("form"), erro = document.getElementById("erro"), botao = document.getElementById("entrar");
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      erro.textContent = ""; botao.disabled = true; botao.textContent = "Entrando…";
+      try {
+        const r = await fetch("/api/login", {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ usuario: form.usuario.value, senha: form.senha.value }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.erro || "Não consegui entrar. Tente de novo.");
+        location.replace("/?view=ranking");
+      } catch (err) {
+        erro.textContent = err.message;
+        form.senha.value = ""; form.senha.focus();
+        botao.disabled = false; botao.textContent = "Entrar";
+      }
+    });
+  </script>
+</body>
+</html>

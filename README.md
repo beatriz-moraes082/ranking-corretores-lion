@@ -73,6 +73,33 @@ seletor some e o painel mostra a imobiliária toda.
 > **1º contato** = tempo entre a captura do lead e a qualificação (quando o time faz o
 > primeiro contato). Quanto menor, mais rápido o lead é atendido.
 
+### Login dos gerentes e link da TV
+
+Com a variável `ACESSO_JSON` no Render, o painel pede login:
+
+- **Gerente**: entra em `/login` e só recebe do servidor os corretores, alertas, vendas a
+  registrar e evolução da própria equipe. O score é calculado no servidor com a
+  imobiliária inteira antes do filtro (`src/perfis.mjs`), então a nota é a mesma da TV.
+  Na aba Funil, a comparação "imob." usa só a soma da imobiliária, sem nomes.
+- **Acesso total** (`equipe: "*"`, Trilha e direção da Lion): vê todas as equipes.
+- **TV**: abre uma vez o link `/tv/<chave>` naquele navegador; ele guarda o acesso por
+  400 dias e mostra o modo TV com todos os corretores.
+- `/api/status` continua aberto (é o que o ping do cron-job.org consulta) e não tem
+  dados de lead.
+
+Cadastro (grava `acesso.local.json`, fora do git; a senha não é guardada, só o hash):
+
+```bash
+node scripts/acesso.mjs adicionar glacia fenix "Glacia"   # pede a senha
+node scripts/acesso.mjs listar                            # usuários e link da TV
+node scripts/acesso.mjs render                            # valor para colar em ACESSO_JSON
+```
+
+Trocar senha = `adicionar` de novo com o mesmo usuário (derruba as sessões antigas dele).
+Remover = `remover <usuario>`. Novo link da TV = `nova-tv`. Depois de qualquer mudança,
+cole a saída de `render` em `ACESSO_JSON` no Render. Sem `ACESSO_JSON`, o painel fica
+aberto como antes.
+
 ---
 
 ## Como rodar
@@ -134,6 +161,7 @@ variável `ALERTA_DIAS` no `.env`.
 | `BASE_TTL_MIN` | `30` | Minutos entre as buscas dos leads de hoje, no expediente. |
 | `ALERTA_DIAS` | `45` | Janela (dias) da varredura de leads parados. |
 | `EQUIPES_JSON` | — | Opcional. Equipes em JSON (substitui o `equipes.json`). |
+| `ACESSO_JSON` | — | Opcional. Liga o login dos gerentes e o link da TV (veja "Login dos gerentes"). Gerado por `scripts/acesso.mjs render`. Segredo: nunca no repositório. |
 | `SUPREMO_RAJADA` | `20` | Consultas que podem sair de uma vez. |
 | `SUPREMO_INTERVALO_SEG` | `120` | Depois da rajada, uma consulta a cada tantos segundos. |
 | `KV_URL` | — | Recomendado no Render. URL do Key Value (Redis) onde o cache sobrevive às publicações. |

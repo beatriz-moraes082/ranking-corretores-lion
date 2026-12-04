@@ -12,6 +12,8 @@ import { fileURLToPath } from "node:url";
 import { fetchLeadsPorPeriodo, fetchVendidos, statusLimite, orcamento, buscasIncompletas, andamentoPeriodo, paginasPendentes } from "./src/supremo.mjs";
 import { agregar, escanearParados, agregarEvolucao, nivelFunil } from "./src/aggregate.mjs";
 import { criarArmazem } from "./src/armazem.mjs";
+import { lerAcesso, sessao, entrar, entrarTV, cookieSair, bloqueado } from "./src/acesso.mjs";
+import { calcularPerfis, PESOS } from "./src/perfis.mjs";
 import { montarResumo, marcaResumo, tituloResumo, textoResumo, idsNoTexto, resumosAnteriores, criarTarefa } from "./src/resumo-propostas.mjs";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
@@ -32,6 +34,8 @@ function loadEnv() {
 loadEnv();
 
 const TOKEN = process.env.SUPREMO_TOKEN;
+// Login dos gerentes e link da TV (src/acesso.mjs). null = login desligado.
+const ACESSO = lerAcesso(__dirname);
 const PORT = Number(process.env.PORT) || 8787;
 // Janela (em dias) da varredura global de "leads parados", independente do periodo do painel.
 const ALERTA_DIAS = Number(process.env.ALERTA_DIAS) || 45;
@@ -591,9 +595,114 @@ function isoDate(d) {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
 
+// --- Quem vê o quê ---
+// Gerente: só os corretores da própria equipe. O score é calculado com a
+// imobiliária inteira antes de filtrar, então a nota é a mesma que a TV mostra.
+// A lista de campos do gerente é fechada de propósito: campo novo no ranking não
+// vaza para ele sem alguém decidir.
+const chaveNome = (s) => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim().toLowerCase();
+function membrosDe(equipe) {
+  const set = new Set((equipe?.corretores || []).map(chaveNome));
+  return (nome) => set.has(chaveNome(nome));
+}
+function equipesPara(quem) {
+  const todas = lerEquipes();
+  return quem.papel === "gerente" ? todas.filter((e) => e.id === quem.equipe) : todas;
+}
+function rankingPara(data, quem) {
+  const perfis = calcularPerfis(data.corretores);
+  const corretores = data.corretores.map((c) => (perfis.has(c.nome) ? { ...c, ...perfis.get(c.nome) } : c));
+  const equipes = equipesPara(quem);
+  if (quem.papel !== "gerente") return { ...data, corretores, equipes, pesos: PESOS };
+  const naEquipe = membrosDe(equipes[0]);
+  const cs = corretores.filter((c) => naEquipe(c.nome));
+  const alertas = (data.alertas || []).filter((a) => naEquipe(a.corretor));
+  const leads = cs.reduce((s, c) => s + c.leads, 0), vendas = cs.reduce((s, c) => s + c.vendas, 0), vgv = cs.reduce((s, c) => s + c.vgv, 0);
+  return {
+    periodo: data.periodo, geradoEm: data.geradoEm, etapasFunil: data.etapasFunil,
+    vendasIndisponiveis: data.vendasIndisponiveis, alertaJanelaDias: data.alertaJanelaDias, alertasProntos: data.alertasProntos,
+    resumo: {
+      leads, vendas, vgv, propostas: cs.reduce((s, c) => s + (c.propostas || 0), 0),
+      ticketMedio: vendas ? Math.round(vgv / vendas) : 0,
+      corretoresAtivos: cs.filter((c) => c.leads > 0).length,
+      conversaoGeral: leads ? +(100 * vendas / leads).toFixed(1) : 0,
+      parados15d: alertas.length,
+    },
+    corretores: cs, alertas,
+    // só a soma da imobiliária (sem nomes): referência do "vs imobiliária" na aba Funil
+    funilImobiliaria: data.corretores.filter((c) => c.funil).reduce((t, c) => t.map((v, i) => v + (c.funil[i] || 0)), [0, 0, 0, 0, 0]),
+    vendasARegistrar: (data.vendasARegistrar || []).filter((v) => naEquipe(v.corretor)),
+    equipes, pesos: PESOS,
+  };
+}
+function evolucaoPara(data, quem) {
+  if (quem.papel !== "gerente") return data;
+  const naEquipe = membrosDe(equipesPara(quem)[0]);
+  return { ...data, corretores: Object.fromEntries(Object.entries(data.corretores).filter(([nome]) => naEquipe(nome))) };
+}
+const json = (res, status, obj, extra = {}) => {
+  res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...extra });
+  res.end(JSON.stringify(obj));
+};
+function lerCorpo(req, limite = 10_000) {
+  return new Promise((ok, erro) => {
+    let txt = "";
+    req.on("data", (p) => { txt += p; if (txt.length > limite) { erro(new Error("corpo grande demais")); req.destroy(); } });
+    req.on("end", () => ok(txt));
+    req.on("error", erro);
+  });
+}
+// Rotas que respondem sem login: o ping do cron-job.org (/api/status, sem dados
+// de lead), o próprio login e os arquivos da página (código e imagens, sem dados).
+const API_ABERTA = new Set(["/api/status", "/api/login", "/api/sair", "/api/eu"]);
+const SO_ADMIN = new Set(["/api/diagnostico/vendas", "/api/resumo-propostas"]);
+
 const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://${req.headers.host}`);
+    const seguro = req.headers["x-forwarded-proto"] === "https";
+    // IP para o freio de senha: o Render fica atrás do Cloudflare, que grava o IP real
+    // em cf-connecting-ip (o visitante não consegue forjar). O x-forwarded-for pode
+    // trazer valores do próprio visitante na frente, então vale o último.
+    const ip = String(req.headers["cf-connecting-ip"] || String(req.headers["x-forwarded-for"] || "").split(",").pop().trim() || req.socket.remoteAddress || "");
+    const quem = ACESSO ? sessao(ACESSO, req) : { papel: "admin", nome: null, equipe: null };
+
+    if (url.pathname === "/api/eu") {
+      if (!quem) return json(res, 401, { erro: "Entre com seu usuário e senha." });
+      const eq = quem.equipe ? lerEquipes().find((e) => e.id === quem.equipe) : null;
+      return json(res, 200, { ...quem, equipeNome: eq?.nome || null, loginAtivo: !!ACESSO });
+    }
+    if (url.pathname === "/api/login" && req.method === "POST") {
+      if (!ACESSO) return json(res, 200, { ok: true });
+      if (bloqueado(ip)) return json(res, 429, { erro: "Muitas tentativas. Espere 15 minutos e tente de novo." });
+      let corpo = {};
+      try { corpo = JSON.parse(await lerCorpo(req)); } catch {}
+      const cookie = entrar(ACESSO, corpo, ip, seguro);
+      if (!cookie) return json(res, 401, { erro: "Usuário ou senha incorretos." });
+      return json(res, 200, { ok: true }, { "set-cookie": cookie });
+    }
+    if (url.pathname === "/api/sair" && req.method === "POST") {
+      return json(res, 200, { ok: true }, { "set-cookie": cookieSair(seguro) });
+    }
+    if (url.pathname.startsWith("/tv/")) {
+      const cookie = ACESSO && entrarTV(ACESSO, url.pathname.slice(4), seguro);
+      if (!cookie) { res.writeHead(404); return res.end("Nao encontrado"); }
+      res.writeHead(302, { location: "/", "set-cookie": cookie, "cache-control": "no-store" });
+      return res.end();
+    }
+    if (url.pathname === "/login") {
+      if (!ACESSO || quem) { res.writeHead(302, { location: "/" }); return res.end(); }
+      res.writeHead(200, { "content-type": MIME[".html"], "cache-control": "no-store" });
+      return res.end(await readFile(join(__dirname, "public", "login.html")));
+    }
+    if (url.pathname.startsWith("/api/") && !API_ABERTA.has(url.pathname)) {
+      if (!quem) return json(res, 401, { erro: "Entre com seu usuário e senha." });
+      if (SO_ADMIN.has(url.pathname) && quem.papel !== "admin") return json(res, 403, { erro: "Sem acesso." });
+    }
+    if ((url.pathname === "/" || url.pathname === "/index.html") && !quem) {
+      res.writeHead(302, { location: "/login", "cache-control": "no-store" });
+      return res.end();
+    }
 
     if (url.pathname === "/api/ranking") {
       const hoje = new Date();
@@ -619,9 +728,7 @@ const server = createServer(async (req, res) => {
         res.writeHead(202, { "content-type": "application/json; charset=utf-8" });
         return res.end(JSON.stringify(e.info));
       }
-      data.equipes = lerEquipes();
-      res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
-      return res.end(JSON.stringify(data));
+      return json(res, 200, rankingPara(data, quem));
     }
 
     // Equipes vêm do equipes.json, sem consultar o Supremo: assim aparecem mesmo
@@ -650,8 +757,7 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/equipes") {
-      res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-cache" });
-      return res.end(JSON.stringify(lerEquipes()));
+      return json(res, 200, equipesPara(quem));
     }
 
     // Prévia do resumo semanal (o que entraria se fosse o primeiro resumo).
@@ -674,8 +780,7 @@ const server = createServer(async (req, res) => {
         res.writeHead(202, { "content-type": "application/json; charset=utf-8" });
         return res.end(JSON.stringify({ pendente: true }));
       }
-      res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
-      return res.end(JSON.stringify(data));
+      return json(res, 200, evolucaoPara(data, quem));
     }
 
     // static
