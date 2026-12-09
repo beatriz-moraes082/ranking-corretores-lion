@@ -74,6 +74,24 @@ export function nivelFunil(l) {
   return 0;
 }
 
+// --- Funil igual ao Supremo (09/12/2026) ---
+// Colunas = situações do Supremo, com os mesmos nomes e na ordem do atendimento.
+// Cada lead conta numa coluna só: a situação em que ele está agora (a API não
+// guarda histórico). Lead vendido (etapa 4) conta em Venda. Lead perdido (etapa 5)
+// sai do funil e conta em "Perdido". Retrabalho e Descarte ficam fora da conta.
+// Situação nova que aparecer no Supremo entra com o nome que vier de lá.
+export const SITUACOES_FUNIL = ["Novo Lead", "Falar com equipe", "Análise/Agendamento", "Visita", "Proposta", "Venda"];
+export const SITUACOES_FORA = ["Retrabalho", "Descarte", "Sem situação"];
+const NOMES_SITUACAO = new Map([...SITUACOES_FUNIL, ...SITUACOES_FORA].map((n) => [semAcento(n), n]));
+export function situacaoSupremo(l) {
+  const etapa = String(l.etapa ?? "");
+  if (etapa === "5") return "Perdido";
+  if (etapa === "4") return "Venda";
+  const bruto = String(l.nome_situacao || "").replace(/\s+/g, " ").trim();
+  if (!bruto) return "Sem situação";
+  return NOMES_SITUACAO.get(semAcento(bruto)) || bruto;
+}
+
 const funilVazio = () => ETAPAS_FUNIL.map(() => 0);
 function somarNoFunil(funil, nivel) {
   for (let i = 0; i <= nivel; i++) funil[i]++;
@@ -106,6 +124,7 @@ export function escanearParados(leads, agora, diasLimite = 15) {
       etapa: l.nome_etapa,
       situacao: l.nome_situacao,
       etapaFunil: ETAPAS_FUNIL[nivelFunil(l)],
+      situacaoFunil: situacaoSupremo(l),
       diasParado,
       desde: l.data_ultima_interacao || l.data_com_corretor || l.data_qualificado || l.data_captura,
     });
@@ -133,7 +152,7 @@ export function agregar({ leadsPeriodo, vendidos, periodo, agora }) {
     if (!corretores.has(nome))
       corretores.set(nome, {
         nome, leads: 0, movimentados: 0, vendas: 0, vgv: 0,
-        perdidos: 0, ativos: 0, parados15d: 0, tempoQualifMin: [], funil: funilVazio(),
+        perdidos: 0, ativos: 0, parados15d: 0, tempoQualifMin: [], funil: funilVazio(), situacoes: {},
       });
     return corretores.get(nome);
   };
@@ -187,6 +206,8 @@ export function agregar({ leadsPeriodo, vendidos, periodo, agora }) {
       const c = getC(corretor);
       c.leads++;
       somarNoFunil(c.funil, nivelFunil(l));
+      const sit = situacaoSupremo(l);
+      c.situacoes[sit] = (c.situacoes[sit] || 0) + 1;
       if (etapa === "5") c.perdidos++;
       // "movimentado" = saiu de LEADS NOVOS (foi trabalhado)
       if (etapa !== "1") c.movimentados++;
@@ -210,6 +231,7 @@ export function agregar({ leadsPeriodo, vendidos, periodo, agora }) {
               etapa: l.nome_etapa,
               situacao: l.nome_situacao,
               etapaFunil: ETAPAS_FUNIL[nivelFunil(l)],
+              situacaoFunil: situacaoSupremo(l),
               diasParado,
               desde: (ult === dInteracao && l.data_ultima_interacao) || l.data_com_corretor || l.data_qualificado || l.data_captura,
             });
@@ -267,6 +289,8 @@ export function agregar({ leadsPeriodo, vendidos, periodo, agora }) {
       // funil da coorte (leads recebidos no periodo): [Qualificado, Agend/Credito, Visita, Proposta, Venda]
       funil: c.funil,
       propostas: c.funil[3],
+      // onde estão agora os leads recebidos no período, por situação do Supremo
+      situacoes: c.situacoes,
     };
   });
 
@@ -314,6 +338,8 @@ export function agregar({ leadsPeriodo, vendidos, periodo, agora }) {
       conversaoGeral: leadsPeriodo.length - duplicados ? +(100 * totalVendas / (leadsPeriodo.length - duplicados)).toFixed(1) : 0,
     },
     etapasFunil: ETAPAS_FUNIL,
+    situacoesFunil: SITUACOES_FUNIL,
+    situacoesFora: SITUACOES_FORA,
     corretores: listaCorretores,
     qualificadores: listaQualificadores,
     origens: listaOrigens,

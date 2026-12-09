@@ -724,3 +724,15 @@ body.modo-tv > :not(#tv):not(script) { display: none !important; }
   .tvb-sair { margin-left: 0; font-size: calc(var(--u) * 2); padding: 10px 10px 10px 18px; }
   .tvb-sair .seta { width: 30px; height: 30px; font-size: 16px; }
 }
+
+/* ---------- funil igual ao Supremo (09/12/2026) ---------- */
+.sf-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; }
+.sf-ref { margin-top: 10px; font-size: 11.5px; font-weight: 700; color: var(--txt-faint); }
+.sf-fora { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 18px; }
+.sf-fora-tit { font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--txt-faint); margin-right: 4px; }
+.sf-zero { color: var(--txt-faint); }
+.fn-tab th.sf-th-fora, .fn-tab td.sf-td-ini { border-left: 2px solid var(--line-strong); }
+.fn-tab td.sf-td-fora b { color: var(--txt-dim); }
+@media (max-width: 1279px) {
+  .sf-cols { grid-template-columns: 1fr; gap: 8px; }
+}

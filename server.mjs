@@ -620,6 +620,7 @@ function rankingPara(data, quem) {
   const leads = cs.reduce((s, c) => s + c.leads, 0), vendas = cs.reduce((s, c) => s + c.vendas, 0), vgv = cs.reduce((s, c) => s + c.vgv, 0);
   return {
     periodo: data.periodo, geradoEm: data.geradoEm, etapasFunil: data.etapasFunil,
+    situacoesFunil: data.situacoesFunil, situacoesFora: data.situacoesFora,
     vendasIndisponiveis: data.vendasIndisponiveis, alertaJanelaDias: data.alertaJanelaDias, alertasProntos: data.alertasProntos,
     resumo: {
       leads, vendas, vgv, propostas: cs.reduce((s, c) => s + (c.propostas || 0), 0),

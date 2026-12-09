@@ -627,84 +627,61 @@ function renderMetodo(perfis) {
   const cardF = document.createElement("div");
   cardF.className = "card";
   cardF.innerHTML = `<ul class="caveats">
-    <li><b>O funil começa em Qualificado.</b> A etapa Lead → Qualificado é do pré-atendimento, então todo lead que chegou ao corretor conta como Qualificado.</li>
-    <li><b>As etapas vêm da situação do lead no Supremo:</b> Agendamento ou Análise de crédito → Agendamento/Crédito; Visita; Proposta; Venda (lead vendido).</li>
-    <li><b>Etapa pulada conta como passada.</b> Um lead que foi de Qualificado direto pra Visita conta também em Agendamento/Crédito. Lead perdido conta até a situação em que estava quando foi perdido.</li>
-    <li><b>Taxa de passagem</b> = quantos chegaram na etapa ÷ quantos chegaram na etapa anterior. O <b>gargalo</b> é a passagem em que o corretor mais fica abaixo da equipe (só conta quando ele tem pelo menos ${MIN_GARGALO} leads na etapa anterior).</li>
-    <li><b>Funil = leads recebidos no período.</b> Mostra até onde chegaram os leads capturados no intervalo, por isso a Venda do funil pode ser menor que "Vendas fechadas" (que conta pela data da venda, inclusive leads de meses anteriores). Leads muito recentes ainda não tiveram tempo de avançar.</li>
+    <li><b>O funil tem as mesmas colunas do Supremo</b>, com os mesmos nomes e na mesma ordem: Novo Lead, Falar com equipe, Análise/Agendamento, Visita, Proposta e Venda.</li>
+    <li><b>Cada lead conta numa coluna só:</b> a situação em que ele está agora no Supremo. Lead marcado como vendido conta em Venda.</li>
+    <li><b>Fora do funil:</b> Retrabalho, Descarte e leads perdidos aparecem à parte e não entram na porcentagem dos leads em andamento.</li>
+    <li><b>Funil = leads recebidos no período.</b> Mostra onde estão agora os leads capturados no intervalo escolhido. Por isso a coluna Venda pode ser menor que "Vendas fechadas", que conta pela data da venda, inclusive leads de meses anteriores.</li>
     <li><b>Leads duplicados ficam fora das contas.</b> Lead perdido no Supremo com o motivo "Lead Duplicado" é o mesmo cliente entrando de novo, então não conta em volume, conversão nem funil. Ele continua aparecendo nos motivos de perda.</li>
-    <li><b>A API só mostra a situação atual,</b> sem o histórico. Se o corretor não atualiza a situação no Supremo, o lead fica parado em Qualificado no funil.</li>
+    <li><b>A API só mostra a situação atual,</b> sem o histórico. Se o corretor não atualiza a situação no Supremo, o lead continua na coluna antiga no painel também.</li>
   </ul>`;
   fun.appendChild(cardF);
   c.appendChild(fun);
 }
 
 /* ---------- render: aba "funil" ---------- */
-const MIN_GARGALO = 3; // mínimo de leads na etapa anterior pra uma passagem valer como gargalo
-const ETAPAS_PADRAO = ["Qualificado", "Agendamento/Crédito", "Visita", "Proposta", "Venda"];
+// Funil igual ao Supremo: colunas = situações do Supremo, com os mesmos nomes e na
+// mesma ordem. Cada lead conta numa coluna só (a situação em que está agora).
+const ETAPAS_PADRAO = ["Qualificado", "Análise/Agendamento", "Visita", "Proposta", "Venda"];
+const SIT_FUNIL_PADRAO = ["Novo Lead", "Falar com equipe", "Análise/Agendamento", "Visita", "Proposta", "Venda"];
+const SIT_FORA_PADRAO = ["Retrabalho", "Descarte", "Sem situação"];
 const somaFunil = (lista) => lista.reduce((acc, f) => acc.map((v, i) => v + (f[i] || 0)), ETAPAS_PADRAO.map(() => 0));
-// taxa de passagem i-1 -> i (null quando não há base)
-const taxa = (f, i) => (f[i - 1] ? (100 * f[i]) / f[i - 1] : null);
 const pct = (v) => (v == null ? "—" : `${v.toLocaleString("pt-BR", { maximumFractionDigits: v < 10 ? 1 : 0 })}%`);
-
-// Passagem em que o corretor mais fica abaixo da referência (equipe).
-function gargalo(f, ref) {
-  let pior = null;
-  for (let i = 1; i < f.length; i++) {
-    const t = taxa(f, i), tr = taxa(ref, i);
-    if (t == null || tr == null || f[i - 1] < MIN_GARGALO) continue;
-    const delta = t - tr;
-    if (delta < 0 && (!pior || delta < pior.delta)) pior = { i, delta };
-  }
-  return pior;
-}
-
-const CURTO = ["Qualif.", "Agend./Créd.", "Visita", "Proposta", "Venda"];
 const pp = (v) => `${v > 0 ? "+" : ""}${v.toLocaleString("pt-BR", { maximumFractionDigits: Math.abs(v) < 10 ? 1 : 0 })} p.p.`;
 const avatar = (nome, i, cls = "rk-av") => `<span class="${cls}" style="background:linear-gradient(150deg,${corDe(i)},${corDe(i)}bb)">${iniciais(nome)}</span>`;
 
-// Funil em degraus: cada etapa é um bloco com o número grande; entre eles, a taxa de
-// passagem (e a da referência). Uma cor só (é uma sequência, não categorias).
-function funilFluxoHTML({ titulo, sub, av, f, ref, refNome, etapas }) {
-  const base = Math.max(1, f[0]);
-  const g = ref ? gargalo(f, ref) : null;
-  let partes = "";
-  etapas.forEach((nome, i) => {
-    if (i) {
-      const t = taxa(f, i), tr = ref ? taxa(ref, i) : null;
-      const fraco = f[i - 1] < MIN_GARGALO;
-      let cmp = "";
-      if (ref) {
-        const dir = t == null || tr == null ? "n" : t >= tr ? "g" : "r";
-        cmp = `<div class="fx-cmp ${fraco ? "n" : dir}">${dir === "g" && !fraco ? "▲" : dir === "r" && !fraco ? "▼" : "·"} ${refNome} ${pct(tr)}</div>`;
-      }
-      partes += `<div class="fx-link ${g && g.i === i ? "gargalo" : ""}">
-        <svg class="fx-seta" viewBox="0 0 40 12" aria-hidden="true"><path d="M0 6h34M29 1l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <div class="fx-rate">${pct(t)}</div><small>${g && g.i === i ? "gargalo" : "passaram"}</small>${cmp}
-      </div>`;
-    }
-    const share = (100 * f[i]) / base;
-    partes += `<div class="fx-stage" style="--a:${0.35 + 0.65 * (1 - i / (etapas.length - 1))}">
-      <div class="fx-lab">${nome.replace("/", "/<wbr>")}</div>
-      <div class="fx-num">${num(f[i])}</div>
-      <div class="fx-share">${i ? `${pct(share)} da base` : "base do funil"}</div>
-      <div class="fx-track"><i style="width:${f[i] ? Math.max(2, share) : 0}%"></i></div>
-    </div>`;
-  });
+// soma as contagens por situação de vários corretores
+const somaSit = (lista) => lista.reduce((t, s) => { for (const [k, v] of Object.entries(s || {})) t[k] = (t[k] || 0) + v; return t; }, {});
+// colunas do funil e de fora; situação nova vinda do Supremo entra no fim do funil
+function colunasSupremo(d, total) {
+  const funil = [...(d.situacoesFunil || SIT_FUNIL_PADRAO)], fora = [...(d.situacoesFora || SIT_FORA_PADRAO)];
+  for (const k of Object.keys(total)) if (k !== "Perdido" && !funil.includes(k) && !fora.includes(k)) funil.push(k);
+  return { funil, fora: fora.filter((k) => k !== "Sem situação" || total[k]) };
+}
+const emAndamento = (s, cols) => cols.funil.reduce((t, k) => t + (s[k] || 0), 0);
 
-  // leitura em uma frase
-  let insight = "";
-  if (ref && g) insight = `<b>Gargalo:</b> ${CURTO[g.i - 1]} → ${CURTO[g.i]}. Passam ${pct(taxa(f, g.i))}, contra ${pct(taxa(ref, g.i))} ${refNome === "imob." ? "na imobiliária" : "na equipe"} (${pp(g.delta)}).`;
-  else if (ref) insight = `Nenhuma passagem abaixo ${refNome === "imob." ? "da imobiliária" : "da equipe"} (considerando etapas com ${MIN_GARGALO}+ leads).`;
-  else {
-    let pior = null;
-    for (let i = 1; i < f.length; i++) { const t = taxa(f, i); if (t != null && f[i - 1] >= MIN_GARGALO && (!pior || t < pior.t)) pior = { i, t }; }
-    if (pior) insight = `<b>Onde mais se perde:</b> ${CURTO[pior.i - 1]} → ${CURTO[pior.i]}. Só ${pct(pior.t)} avançam.`;
-  }
+function funilSupremoHTML({ titulo, sub, av, s, ref, refNome, cols }) {
+  const base = emAndamento(s, cols), baseRef = ref ? emAndamento(ref, cols) : 0;
+  const maior = cols.funil.reduce((m, k) => ((s[k] || 0) > (s[m] || 0) ? k : m), cols.funil[0]);
+  const colunas = cols.funil.map((k, i) => {
+    const n = s[k] || 0, share = base ? (100 * n) / base : 0;
+    const shareRef = ref && baseRef ? (100 * (ref[k] || 0)) / baseRef : null;
+    return `<div class="fx-stage sf-col" style="--a:${0.35 + 0.65 * (1 - i / Math.max(1, cols.funil.length - 1))}">
+      <div class="fx-lab">${esc(k).replace("/", "/<wbr>")}</div>
+      <div class="fx-num">${num(n)}</div>
+      <div class="fx-share">${base ? `${pct(share)} dos leads em andamento` : "—"}</div>
+      <div class="fx-track"><i style="width:${n ? Math.max(2, share) : 0}%"></i></div>
+      ${shareRef != null ? `<div class="sf-ref">${refNome}: ${pct(shareRef)}</div>` : ""}
+    </div>`;
+  }).join("");
+  const fora = [...cols.fora, "Perdido"].map((k) => `<span class="pr-chip">${k === "Perdido" ? "Perdidos" : esc(k)} <b>${num(s[k] || 0)}</b></span>`).join("");
+  const insight = base
+    ? `<b>${num(base)} leads em andamento.</b> A maior parte está em <b>${esc(maior)}</b> (${pct((100 * (s[maior] || 0)) / base)}). Retrabalho, Descarte e Perdidos ficam fora dessa conta.`
+    : "Nenhum lead em andamento no período.";
   return `<div class="card fx">
     <div class="fx-hd">${av || ""}<div><h3>${titulo}</h3><span>${sub}</span></div></div>
-    <div class="fx-flow">${partes}</div>
-    ${insight ? `<div class="fx-insight">${insight}</div>` : ""}
+    <div class="sf-cols">${colunas}</div>
+    <div class="sf-fora"><span class="sf-fora-tit">Fora do funil</span>${fora}</div>
+    <div class="fx-insight">${insight}</div>
   </div>`;
 }
 
@@ -721,12 +698,12 @@ function evolucaoHTML(ev, nomes, alvo) {
   const rotA = `${fmtD(ja.inicio)}–${fmtD(ja.fim)}`, rotB = `${fmtD(jb.inicio)}–${fmtD(jb.fim)}`;
   const tq = (f) => (f[0] ? (100 * f[3]) / f[0] : null);
   const met = [
-    { nome: "Qualificados recebidos", a: a.funil[0], b: b.funil[0] },
-    { nome: "Agendamento/Crédito", a: a.funil[1], b: b.funil[1] },
-    { nome: "Visitas", a: a.funil[2], b: b.funil[2] },
-    { nome: "Propostas", a: a.funil[3], b: b.funil[3] },
+    { nome: "Leads recebidos", a: a.funil[0], b: b.funil[0] },
+    { nome: "Chegaram em Análise/Agendamento", a: a.funil[1], b: b.funil[1] },
+    { nome: "Chegaram em Visita", a: a.funil[2], b: b.funil[2] },
+    { nome: "Chegaram em Proposta", a: a.funil[3], b: b.funil[3] },
     { nome: "Vendas fechadas", a: a.vendas, b: b.vendas },
-    { nome: "Qualificado → Proposta", a: tq(a.funil), b: tq(b.funil), taxa: true },
+    { nome: "Recebidos → Proposta", a: tq(a.funil), b: tq(b.funil), taxa: true },
   ];
   const tiles = met.map((m) => {
     const v = (x) => (m.taxa ? pct(x) : num(x));
@@ -747,22 +724,23 @@ function evolucaoHTML(ev, nomes, alvo) {
     </div>`;
   }).join("");
   return `<div class="evo-tiles">${tiles}</div>
-    <p class="nota">Evolução de ${esc(alvo)}. Etapas = leads recebidos em cada janela e até onde chegaram; vendas pela data da venda.</p>`;
+    <p class="nota">Evolução de ${esc(alvo)}. Leads recebidos em cada janela e até onde chegaram (quem está em Visita também conta em Análise/Agendamento); vendas pela data da venda.</p>`;
 }
 
 function renderFunil(d) {
   const c = $("#conteudo");
   c.innerHTML = "";
-  const etapas = d.etapasFunil || ETAPAS_PADRAO;
   const grupo = nomeGrupo();
   const eq = equipeAtual();
-  const refNome = eq ? "equipe" : "imob.";
-  const corretores = d.corretores.filter((x) => naEquipe(x.nome) && x.funil && x.leads > 0);
-  const fGrupo = somaFunil(corretores.map((x) => x.funil));
-  // gerente recebe só a equipe: a soma da imobiliária vem pronta do servidor
-  const fImob = d.funilImobiliaria || somaFunil(d.corretores.filter((x) => x.funil).map((x) => x.funil));
+  const corretores = d.corretores.filter((x) => naEquipe(x.nome) && x.leads > 0);
+  if (corretores.length && !corretores.some((x) => x.situacoes)) {
+    c.innerHTML = `<div class="card vazio">Atualizando o funil para as colunas do Supremo… recarregue a página em instantes.</div>`;
+    return;
+  }
+  const sGrupo = somaSit(corretores.map((x) => x.situacoes));
   if (estado.corretorSel && !corretores.some((x) => x.nome === estado.corretorSel)) estado.corretorSel = "";
   const sel = corretores.find((x) => x.nome === estado.corretorSel);
+  const cols = colunasSupremo(d, sGrupo);
   const idxCor = Object.fromEntries([...d.corretores].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")).map((x, i) => [x.nome, i]));
   const per = `${d.periodo.inicio.split("-").reverse().join("/")} a ${d.periodo.fim.split("-").reverse().join("/")}`;
 
@@ -774,9 +752,9 @@ function renderFunil(d) {
   const equipes = d.equipes || [];
   const gerente = estado.eu?.papel === "gerente";
   const optEquipes = equipes.length ? `<optgroup label="${gerente ? "Equipe" : "Equipes"}">
-      ${gerente ? "" : `<option value="eq:" ${!eq && !sel ? "selected" : ""}>Toda a imobiliária (resultado geral)</option>`}
-      ${equipes.map((e) => `<option value="eq:${esc(e.id)}" ${eq && eq.id === e.id && !sel ? "selected" : ""}>${esc(e.nome)}${e.gerente ? ` · ${esc(e.gerente)}` : ""} (resultado da equipe)</option>`).join("")}
-    </optgroup>` : `<option value="eq:" ${!sel ? "selected" : ""}>Toda a imobiliária (resultado geral)</option>`;
+      ${gerente ? "" : `<option value="eq:" ${!eq && !sel ? "selected" : ""}>Toda a imobiliária</option>`}
+      ${equipes.map((e) => `<option value="eq:${esc(e.id)}" ${eq && eq.id === e.id && !sel ? "selected" : ""}>${esc(e.nome)}${e.gerente ? ` · ${esc(e.gerente)}` : ""}</option>`).join("")}
+    </optgroup>` : `<option value="eq:" ${!sel ? "selected" : ""}>Toda a imobiliária</option>`;
   top.innerHTML = `<label>Ver funil de
     <select id="corretorSel" class="sel">
       ${optEquipes}
@@ -785,7 +763,7 @@ function renderFunil(d) {
       </optgroup>
     </select></label>
     ${sel ? `<button class="btn-link" id="voltarGrupo">← voltar para ${esc(eq ? eq.nome : "a imobiliária")}</button>` : ""}
-    <span class="fn-per">leads recebidos de ${per}</span>`;
+    <span class="fn-per">leads recebidos de ${per} · situação de agora no Supremo</span>`;
   top.querySelector("#corretorSel").addEventListener("change", (e) => {
     const v = e.target.value;
     if (v.startsWith("eq:")) { estado.corretorSel = ""; definirEquipe(v.slice(3)); return; }
@@ -794,74 +772,46 @@ function renderFunil(d) {
   top.querySelector("#voltarGrupo")?.addEventListener("click", () => { estado.corretorSel = ""; render(); });
   c.appendChild(top);
 
-  /* funil em degraus */
+  /* funil igual ao Supremo */
   const secF = document.createElement("section");
   secF.className = "anim";
   secF.style.animationDelay = "60ms";
-  if (sel) {
-    secF.innerHTML = funilFluxoHTML({
-      titulo: esc(sel.nome.trim()), av: avatar(sel.nome, idxCor[sel.nome] ?? 0),
-      sub: `${num(sel.funil[0])} qualificados recebidos · comparado com ${esc(eq ? eq.nome : "a imobiliária")}`,
-      f: sel.funil, ref: fGrupo, refNome, etapas,
-    });
-  } else {
-    secF.innerHTML = funilFluxoHTML({
-      titulo: esc(eq ? eq.nome : "Imobiliária"),
-      sub: `${plural(corretores.length, "corretor", "corretores")} · ${num(fGrupo[0])} qualificados recebidos${eq ? " · comparado com a imobiliária" : ""}`,
-      f: fGrupo, ref: eq ? fImob : null, refNome: "imob.", etapas,
-    });
-  }
+  secF.innerHTML = sel
+    ? funilSupremoHTML({
+        titulo: esc(sel.nome.trim()), av: avatar(sel.nome, idxCor[sel.nome] ?? 0),
+        sub: `${plural(sel.leads, "lead recebido", "leads recebidos")} · comparado com ${esc(eq ? eq.nome : "a imobiliária")}`,
+        s: sel.situacoes || {}, ref: sGrupo, refNome: eq ? "equipe" : "imob.", cols,
+      })
+    : funilSupremoHTML({
+        titulo: esc(eq ? eq.nome : "Imobiliária"),
+        sub: `${plural(corretores.length, "corretor", "corretores")} · ${plural(corretores.reduce((t, x) => t + x.leads, 0), "lead recebido", "leads recebidos")}`,
+        s: sGrupo, cols,
+      });
   c.appendChild(secF);
 
-  /* comparativo */
-  const refTxt = eq ? "a equipe" : "a imobiliária";
+  /* comparativo: quantos leads cada corretor tem em cada coluna */
   const sec2 = document.createElement("section");
   sec2.className = "secao anim";
   sec2.style.animationDelay = "120ms";
-  sec2.innerHTML = `<div class="secao-hd"><h2>Comparativo ${eq ? "da equipe" : "dos corretores"}</h2><span>taxa de passagem entre etapas · clique num corretor pra abrir o funil dele</span></div>
-    <div class="legenda">
-      <span><i class="lg-g">▲</i> acima de ${refTxt}</span>
-      <span><i class="lg-r">▼</i> abaixo de ${refTxt}</span>
-      <span><i class="lg-garg"></i> gargalo: maior queda vs ${refTxt}</span>
-      <span><i class="lg-fraco"></i> menos de ${MIN_GARGALO} leads na etapa anterior</span>
-      <button class="btn-ajuda" id="ajudaComparativo" type="button">? Como ler esta tabela</button>
-    </div>`;
-  const maxQ = Math.max(1, ...corretores.map((x) => x.funil[0]));
-  const celula = (f, i, ref, garg) => {
-    const t = taxa(f, i), tr = ref ? taxa(ref, i) : null, fraco = f[i - 1] < MIN_GARGALO;
-    let d = "";
-    if (t != null && tr != null && !fraco) {
-      const dv = t - tr;
-      d = `<small class="${dv >= 0 ? "g" : "r"}">${dv >= 0 ? "▲" : "▼"} ${pp(Math.abs(dv)).replace("+", "")}</small>`;
-    }
-    return `<td class="cx cx-explica ${garg ? "gargalo" : fraco ? "fraco" : ""}" data-etapa="${i}" title="Clique para entender este número"><b>${pct(t)}</b>${d}</td>`;
-  };
-  const linhaRef = `<tr class="fn-ref-row"><td><div class="rk"><span class="rk-av ref">∑</span><span><span class="rk-nome">${esc(grupo)}</span><br><span class="rk-sub">referência</span></span></div></td>
-    <td class="cx"><b>${num(fGrupo[0])}</b></td>${CURTO.slice(1).map((_, i) => `<td class="cx"><b>${pct(taxa(fGrupo, i + 1))}</b></td>`).join("")}
-    <td class="cx"><b>${pct(fGrupo[0] ? (100 * fGrupo[4]) / fGrupo[0] : null)}</b></td><td></td></tr>`;
-  const linhas = [...corretores].sort((a, b) => b.funil[0] - a.funil[0]).map((x) => {
-    const g = gargalo(x.funil, fGrupo);
-    return `<tr class="clicavel ${x.nome === estado.corretorSel ? "selecionado" : ""}" data-nome="${esc(x.nome)}">
+  sec2.innerHTML = `<div class="secao-hd"><h2>Comparativo ${eq ? "da equipe" : "dos corretores"}</h2><span>quantos leads cada um tem em cada coluna do Supremo · clique num corretor pra abrir o funil dele</span></div>`;
+  const todas = [...cols.funil, ...cols.fora, "Perdido"];
+  const curto = (k) => ({ "Falar com equipe": "Falar c/ equipe", "Análise/Agendamento": "Análise/<br>Agend.", "Sem situação": "Sem<br>situação", Perdido: "Perdidos" }[k] || esc(k));
+  const celula = (n, fora, ini) => `<td class="cx ${fora ? "sf-td-fora" : ""} ${ini ? "sf-td-ini" : ""}">${n ? `<b>${num(n)}</b>` : `<span class="sf-zero">0</span>`}</td>`;
+  const maxL = Math.max(1, ...corretores.map((x) => x.leads));
+  const linhaRef = `<tr class="fn-ref-row"><td><div class="rk"><span class="rk-av ref">∑</span><span><span class="rk-nome">${esc(grupo)}</span><br><span class="rk-sub">total</span></span></div></td>
+    <td class="cx"><b>${num(corretores.reduce((t, x) => t + x.leads, 0))}</b></td>${todas.map((k, i) => celula(sGrupo[k] || 0, i >= cols.funil.length, i === cols.funil.length)).join("")}</tr>`;
+  const linhas = [...corretores].sort((a, b) => b.leads - a.leads).map((x) => `<tr class="clicavel ${x.nome === estado.corretorSel ? "selecionado" : ""}" data-nome="${esc(x.nome)}">
       <td><div class="rk">${avatar(x.nome, idxCor[x.nome] ?? 0)}<span class="rk-nome">${esc(x.nome.trim())}</span></div></td>
-      <td class="cx"><b>${num(x.funil[0])}</b><span class="mini-bar"><i style="width:${(x.funil[0] / maxQ) * 100}%"></i></span></td>
-      ${CURTO.slice(1).map((_, i) => celula(x.funil, i + 1, fGrupo, g && g.i === i + 1)).join("")}
-      <td class="cx"><b>${pct(x.funil[0] ? (100 * x.funil[4]) / x.funil[0] : null)}</b></td>
-      <td>${g ? `<span class="tag-garg">${CURTO[g.i - 1]} → ${CURTO[g.i]}</span>` : `<span class="pill n">—</span>`}</td>
-    </tr>`;
-  }).join("");
+      <td class="cx"><b>${num(x.leads)}</b><span class="mini-bar"><i style="width:${(x.leads / maxL) * 100}%"></i></span></td>
+      ${todas.map((k, i) => celula((x.situacoes || {})[k] || 0, i >= cols.funil.length, i === cols.funil.length)).join("")}
+    </tr>`).join("");
   const wrap = document.createElement("div");
   wrap.className = "tabela-wrap rolavel";
-  wrap.innerHTML = `<table class="fn-tab"><thead><tr><th>Corretor</th><th>Qualificados</th>${CURTO.slice(1).map((e, i) => `<th>${CURTO[i]} <span>→</span><br>${e}</th>`).join("")}<th>Qualif. <span>→</span><br>Venda</th><th>Gargalo</th></tr></thead>
-    <tbody>${linhaRef}${linhas || `<tr><td colspan="8" class="vazio">Sem leads no período.</td></tr>`}</tbody></table>`;
-  const abrirFunil = (nome) => { estado.corretorSel = nome; render(); window.scrollTo({ top: 0, behavior: "smooth" }); };
-  wrap.querySelectorAll("tr[data-nome]").forEach((tr) => tr.addEventListener("click", (ev) => {
-    const cel = ev.target.closest(".cx-explica");
-    const x = corretores.find((c) => c.nome === tr.dataset.nome);
-    // clique numa porcentagem explica o número; no resto da linha abre o funil
-    if (cel && x) return explicarPassagem({ x, i: Number(cel.dataset.etapa), ref: fGrupo, refTxt, grupo, etapas, onFunil: () => abrirFunil(x.nome) });
-    abrirFunil(tr.dataset.nome);
+  wrap.innerHTML = `<table class="fn-tab"><thead><tr><th>Corretor</th><th>Recebidos</th>${todas.map((k, i) => `<th class="${i === cols.funil.length ? "sf-th-fora" : ""}">${curto(k)}</th>`).join("")}</tr></thead>
+    <tbody>${linhaRef}${linhas || `<tr><td colspan="${todas.length + 2}" class="vazio">Sem leads no período.</td></tr>`}</tbody></table>`;
+  wrap.querySelectorAll("tr[data-nome]").forEach((tr) => tr.addEventListener("click", () => {
+    estado.corretorSel = tr.dataset.nome; render(); window.scrollTo({ top: 0, behavior: "smooth" });
   }));
-  sec2.querySelector("#ajudaComparativo").addEventListener("click", () => explicarTabela(refTxt));
   sec2.appendChild(wrap);
   c.appendChild(sec2);
 
@@ -876,21 +826,22 @@ function renderFunil(d) {
   if (!d.alertasProntos) sec3.innerHTML += `<div class="alertas-box"><div class="vazio">Calculando varredura… recarrega em instantes.</div></div>`;
   else if (!parados.length) sec3.innerHTML += `<div class="alertas-box"><div class="vazio">Nenhum lead parado além de 15 dias.</div></div>`;
   else {
-    const porEtapa = etapas.map((e) => ({ e, n: parados.filter((a) => (a.etapaFunil || "Qualificado") === e).length })).filter((x) => x.n);
+    const sitDe = (a) => a.situacaoFunil || (a.situacao || "").trim() || "Sem situação";
+    const porEtapa = [...new Set(parados.map(sitDe))].map((e) => ({ e, n: parados.filter((a) => sitDe(a) === e).length })).sort((x, y) => y.n - x.n);
     const graves = parados.filter((a) => a.diasParado > 30).length;
     const LIM = 24;
     const lista = estado.paradosTodos ? parados : parados.slice(0, LIM);
     sec3.innerHTML += `<div class="parados-resumo">
         <div class="pr-total"><b>${num(parados.length)}</b><span>leads parados</span></div>
         <div class="pr-graves"><b>${num(graves)}</b><span>há mais de 30 dias</span></div>
-        <div class="pr-etapas">${porEtapa.map((x) => `<span class="pr-chip">${x.e} <b>${num(x.n)}</b></span>`).join("")}</div>
+        <div class="pr-etapas">${porEtapa.map((x) => `<span class="pr-chip">${esc(x.e)} <b>${num(x.n)}</b></span>`).join("")}</div>
       </div>
       <div class="parados-grid">${lista.map((a) => `
         <div class="parado ${a.diasParado > 30 ? "grave" : ""}">
           <div class="alerta-dias"><b>${a.diasParado}</b><span>dias</span></div>
           <div class="alerta-info">
             <div class="l">${esc(a.lead)} ${a.telefone ? `<span class="alerta-tel">· ${esc(a.telefone)}</span>` : ""}</div>
-            <div class="m"><span class="pr-chip sm">${esc(a.etapaFunil || "Qualificado")}</span>${sel ? "" : ` <span class="tag-corr">${esc(a.corretor.trim())}</span>`}${a.situacao ? ` <span class="sit">${esc(a.situacao.trim())}</span>` : ""}</div>
+            <div class="m"><span class="pr-chip sm">${esc(sitDe(a))}</span>${sel ? "" : ` <span class="tag-corr">${esc(a.corretor.trim())}</span>`}</div>
           </div>
         </div>`).join("")}</div>
       ${parados.length > LIM ? `<button class="btn-mais" id="paradosMais">${estado.paradosTodos ? "Mostrar menos" : `Mostrar todos (${num(parados.length)})`}</button>` : ""}`;
@@ -947,76 +898,6 @@ async function carregarEvolucao() {
 }
 
 
-/* ---------- popups de explicação do comparativo ---------- */
-// O "▼ 14 p.p." sozinho confunde; clicar numa porcentagem abre esta explicação
-// em linguagem simples, com os números de verdade por trás da taxa.
-function abrirPopup(html) {
-  let dlg = document.getElementById("popupExplica");
-  if (!dlg) {
-    dlg = document.createElement("dialog");
-    dlg.id = "popupExplica";
-    dlg.className = "popup";
-    dlg.addEventListener("click", (e) => { if (e.target === dlg || e.target.closest("[data-fechar]")) dlg.close(); });
-    document.body.appendChild(dlg);
-  }
-  dlg.innerHTML = html;
-  dlg.showModal();
-  return dlg;
-}
-const plural2 = (n, um, varios) => `${num(n)} ${n === 1 ? um : varios}`;
-// no popup, sempre 1 casa decimal, pra conta "a − b = c p.p." fechar
-const pct1 = (v) => (v == null ? "—" : `${(Math.round(v * 10) / 10).toLocaleString("pt-BR")}%`);
-
-function explicarPassagem({ x, i, ref, refTxt, grupo, etapas, onFunil }) {
-  const nome = esc(nomeCurtoTV(x.nome));
-  const de = etapas[i - 1], para = etapas[i];
-  const base = x.funil[i - 1], passou = x.funil[i];
-  const t = taxa(x.funil, i), tr = taxa(ref, i);
-  const fraco = base < MIN_GARGALO;
-  const g = gargalo(x.funil, ref);
-  const deCem = (v) => (v == null ? "—" : Math.round(v));
-  let veredito;
-  if (t == null) veredito = `<p>${nome} ainda não tem nenhum lead em <b>${de}</b> neste período, então não dá pra calcular a passagem.</p>`;
-  else if (fraco) veredito = `<p class="pp-aviso">Com só ${plural2(base, "lead", "leads")} em ${de}, ainda é cedo pra tirar conclusão: um único lead muda muito a porcentagem.</p>`;
-  else if (tr != null) {
-    const dv = Math.round(Math.abs(t - tr) * 10) / 10;
-    const dvTxt = dv.toLocaleString("pt-BR");
-    veredito = t >= tr
-      ? `<p class="pp-bom">▲ Está <b>${dvTxt} pontos acima</b> de ${refTxt}. Pra cada 100 leads nessa etapa, ${nome} faz cerca de ${deCem(t - tr)} a mais avançarem.</p>`
-      : `<p class="pp-ruim">▼ Está <b>${dvTxt} pontos abaixo</b> de ${refTxt}. Pra cada 100 leads nessa etapa, cerca de ${deCem(tr - t)} a menos avançam com ${nome}.</p>`;
-  }
-  const barra = (rotulo, v, cls) => `<div class="pp-barra ${cls}"><span>${rotulo}</span><i><u style="width:${v == null ? 0 : Math.max(1, v)}%"></u></i><b>${pct1(v)}</b></div>`;
-  abrirPopup(`<div class="pp">
-    <button class="pp-x" data-fechar aria-label="Fechar">×</button>
-    <div class="pp-rot">${de} → ${para}</div>
-    <h3>${esc(x.nome.trim())}</h3>
-    <div class="pp-num"><b>${num(passou)}</b> de <b>${num(base)}</b> ${base === 1 ? "lead" : "leads"} que chegaram em ${de} ${passou === 1 ? "avançou" : "avançaram"} para ${para}</div>
-    <div class="pp-barras">${barra(nome, t, "eu")}${barra(esc(grupo), tr, "ref")}</div>
-    ${veredito}
-    ${g && g.i === i ? `<p class="pp-garg">Este é o <b>gargalo</b> de ${nome}: a passagem em que ele mais fica abaixo de ${refTxt}.</p>` : ""}
-    <p class="pp-nota"><b>"p.p." = pontos percentuais.</b> É só a diferença entre as duas porcentagens: ${tr == null || t == null ? "por exemplo, 14% − 0% = 14 p.p." : `${pct1(Math.max(t, tr))} − ${pct1(Math.min(t, tr))} = ${(Math.round(Math.abs(t - tr) * 10) / 10).toLocaleString("pt-BR")} p.p.`}</p>
-    <p class="pp-nota">A etapa só conta quando a situação do lead é atualizada no Supremo.</p>
-    <div class="pp-acoes"><button class="btn" id="ppFunil" type="button">Ver funil de ${nome}</button><button class="btn-sec" data-fechar type="button">Fechar</button></div>
-  </div>`).querySelector("#ppFunil").addEventListener("click", () => { document.getElementById("popupExplica").close(); onFunil(); });
-}
-
-function explicarTabela(refTxt) {
-  abrirPopup(`<div class="pp">
-    <button class="pp-x" data-fechar aria-label="Fechar">×</button>
-    <div class="pp-rot">Comparativo</div>
-    <h3>Como ler esta tabela</h3>
-    <ol class="pp-lista">
-      <li><b>Cada coluna é uma passagem</b> do funil, como Qualificado → Agendamento/Crédito.</li>
-      <li><b>A porcentagem grande</b> é quantos leads do corretor passaram de uma etapa pra outra. Ex.: 7,5% = de cada 100 leads qualificados, 7 ou 8 chegaram em Agendamento/Crédito.</li>
-      <li><b>A linha de cima (∑)</b> é a referência: o resultado de ${refTxt} inteira.</li>
-      <li><b>O número pequeno com ▲ ou ▼</b> compara o corretor com a referência, em <b>pontos percentuais (p.p.)</b>, que é só a diferença entre as duas porcentagens. Ex.: 0% contra 14% = <span class="pp-ruim-txt">▼ 14 p.p.</span></li>
-      <li><b>Célula vermelha</b> = o gargalo do corretor, a passagem em que ele mais fica abaixo de ${refTxt}.</li>
-      <li><b>Número apagado</b> = menos de ${MIN_GARGALO} leads na etapa: pouco pra tirar conclusão.</li>
-    </ol>
-    <p class="pp-nota">Clique numa porcentagem pra ver a explicação daquele número. Clique no nome do corretor pra abrir o funil dele.</p>
-    <div class="pp-acoes"><button class="btn" data-fechar type="button">Entendi</button></div>
-  </div>`);
-}
 /* ---------- modo TV ---------- */
 // O link principal abre aqui: uma pergunta por tela, telas que passam sozinhas.
 // Estilo "galeria clara": fundo off-white da Lion, tipografia fina, linhas finas e
@@ -1126,22 +1007,23 @@ function telasTV(d) {
     });
   }
 
-  // 5) funil em linguagem simples
-  const f = somaFunil(cs.filter((x) => x.funil && x.leads > 0).map((x) => x.funil));
-  if (f[0]) {
-    const etapas = d.etapasFunil || ETAPAS_PADRAO;
-    const de100 = (v) => { const r = (100 * v) / f[0]; return v && r < 1 ? "&lt;1" : Math.round(r); };
-    const pior = piorPassagemTV(f);
+  // 5) funil: onde estão os leads agora, nas colunas do Supremo
+  const sTV = somaSit(cs.filter((x) => x.leads > 0).map((x) => x.situacoes));
+  const colsTV = colunasSupremo(d, sTV);
+  const baseTV = emAndamento(sTV, colsTV);
+  if (baseTV) {
+    const maxTV = Math.max(1, ...colsTV.funil.map((k) => sTV[k] || 0));
+    const foraTV = [...colsTV.fora, "Perdido"].filter((k) => sTV[k]).map((k) => `${k === "Perdido" ? "Perdidos" : k} ${num(sTV[k])}`).join(" · ");
     telas.push({
-      id: "funil", nome: "Funil", titulo: "Funil de vendas", sub: sub(`${num(f[0])} leads qualificados`),
-      rodape: pior ? `Onde mais perdemos: ${etapas[pior.i - 1]} → ${etapas[pior.i]} · só ${pct(pior.t)} avançam` : "Atualize a situação do lead no Supremo a cada passo",
+      id: "funil", nome: "Funil", titulo: "Funil de vendas", sub: sub(`${num(baseTV)} leads em andamento`),
+      rodape: foraTV ? `Fora do funil: ${foraTV}` : "Atualize a situação do lead no Supremo a cada passo",
       html: `<div class="tvb-fn">
-        <p class="tvb-fn-intro">De cada <b>100</b> leads que chegam ao corretor…</p>
-        ${etapas.map((e, i) => `<div class="tvb-fn-ln">
-          <span class="tvb-fn-etapa">${e}</span>
-          <span class="tvb-fn-trilho"><i style="width:${Math.max(0.6, (100 * f[i]) / f[0])}%"></i></span>
-          <span class="tvb-fn-100"><b>${de100(f[i])}</b> de 100</span>
-          <span class="tvb-fn-qtd">${num(f[i])} leads</span>
+        <p class="tvb-fn-intro">Onde estão agora os leads recebidos no período, nas colunas do Supremo</p>
+        ${colsTV.funil.map((k) => `<div class="tvb-fn-ln">
+          <span class="tvb-fn-etapa">${esc(k)}</span>
+          <span class="tvb-fn-trilho"><i style="width:${Math.max(0.6, (100 * (sTV[k] || 0)) / maxTV)}%"></i></span>
+          <span class="tvb-fn-100"><b>${num(sTV[k] || 0)}</b> leads</span>
+          <span class="tvb-fn-qtd">${pct((100 * (sTV[k] || 0)) / baseTV)}</span>
         </div>`).join("")}
       </div>`,
     });
@@ -1175,11 +1057,6 @@ function telasTV(d) {
     });
   }
   return telas;
-}
-function piorPassagemTV(f) {
-  let pior = null;
-  for (let i = 1; i < f.length; i++) { const t = taxa(f, i); if (t != null && f[i - 1] >= MIN_GARGALO && (!pior || t < pior.t)) pior = { i, t }; }
-  return pior;
 }
 
 let tvTimer = null;
