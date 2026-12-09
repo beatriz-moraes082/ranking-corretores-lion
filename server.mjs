@@ -671,7 +671,7 @@ function lerCorpo(req, limite = 10_000) {
 // Rotas que respondem sem login: o ping do cron-job.org (/api/status, sem dados
 // de lead), o próprio login e os arquivos da página (código e imagens, sem dados).
 const API_ABERTA = new Set(["/api/status", "/api/login", "/api/sair", "/api/eu"]);
-const SO_ADMIN = new Set(["/api/diagnostico/vendas", "/api/resumo-propostas"]);
+const SO_ADMIN = new Set(["/api/diagnostico/vendas", "/api/diagnostico/base", "/api/resumo-propostas"]);
 
 const server = createServer(async (req, res) => {
   try {
@@ -757,6 +757,14 @@ const server = createServer(async (req, res) => {
     // Diagnóstico das vendas nos leads guardados (sem consultar o Supremo e sem
     // nome ou telefone de cliente): quantos leads há em cada situação/etapa e quais
     // contam como Venda no funil sem estar na etapa Vendido.
+    // Base bruta que o painel usa (mês atual, anterior e vendidos), sem nome e
+    // telefone do cliente: serve para conferir as métricas por fora. Só admin.
+    if (url.pathname === "/api/diagnostico/base") {
+      const sem = (rows) => rows.map(({ nome_pessoa, telefone_pessoa, ...r }) => r);
+      const b = (x) => x && { inicio: x.inicio, fim: x.fim, ts: x.ts, tsHoje: x.tsHoje, rows: sem(x.rows) };
+      return json(res, 200, { agora: new Date().toISOString(), baseAtual: b(baseAtual), baseAnterior: b(baseAnterior),
+        vendidosLista: vendidosCache && { ts: vendidosCache.ts, rows: sem(vendidosCache.rows) }, vendidosCompletos: sem(vendidosCompletos()), alertaDias: ALERTA_DIAS });
+    }
     if (url.pathname === "/api/diagnostico/vendas") {
       const vistos = new Set(), situacoes = new Map(), foraDaEtapa = [];
       for (const b of [...historico.values(), baseAnterior, baseAtual]) if (b) for (const l of b.rows) {
