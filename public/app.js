@@ -304,7 +304,9 @@ function renderRanking(d, perfis) {
   }
   const kpis = [
     { rot: "Leads no período", ico: "", cor: "var(--c3)", val: r.leads, sub: `${r.corretoresAtivos} corretores ativos${r.duplicados ? ` · ${num(r.duplicados)} duplicados fora da conta` : ""}` },
-    { rot: "Propostas", ico: "", cor: "var(--c2)", val: r.propostas ?? d.corretores.reduce((s, x) => s + (x.propostas || 0), 0), sub: "leads que chegaram em proposta" },
+    // Análises de crédito: leads do período que chegaram em Análise/Agendamento no Supremo
+    // (estão lá ou já foram pra Visita, Proposta ou Venda). Trocou o card de Propostas em 09/12/2026.
+    { rot: "Análises de crédito", ico: "", cor: "var(--c2)", val: d.corretores.filter((x) => !eq || naEquipe(x.nome)).reduce((s, x) => s + (x.funil?.[1] || 0), 0), sub: "leads que chegaram em Análise/Agendamento" },
     { rot: "Vendas fechadas", ico: "", cor: "var(--gold)", val: r.vendas, sub: d.vendasIndisponiveis ? "aguardando o Supremo liberar" : `conversão ${r.conversaoGeral}%` },
     { rot: "VGV vendido", ico: "", cor: "var(--c4)", val: r.vgv, money: true, sub: `ticket ${brlK(r.ticketMedio)}` },
     { rot: "Parados +15 dias", ico: "", cor: "var(--c5)", val: r.parados15d, sub: d.alertasProntos ? `últimos ${d.alertaJanelaDias || 45} dias · não muda com o período` : "calculando…" },
