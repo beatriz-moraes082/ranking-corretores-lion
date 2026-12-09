@@ -200,6 +200,21 @@ function buscarVendidosRecentes() {
     return vendidosCache;
   });
 }
+// Vendas = lista de vendidos + leads vendidos (etapa 4) das bases de leads.
+// A lista de vendidos só é baixada 1x por dia; a base do mês atualiza a cada 30 min.
+// Sem a união, uma venda de lead recente só entrava no ranking no dia seguinte (em
+// 09/12/2026, 4 leads de dezembro estavam vendidos no Supremo e o painel mostrava 0).
+// A versão da base vale sobre a da lista, por ser mais nova: venda desfeita sai.
+function vendidosCompletos() {
+  const porId = new Map((vendidosCache?.rows || []).map((r) => [String(r.id), r]));
+  for (const b of [...historico.values(), baseAnterior, baseAtual]) if (b) for (const l of b.rows) {
+    const id = String(l.id);
+    if (String(l.etapa ?? "") === "4") porId.set(id, l);
+    else if (porId.has(id) && b === baseAtual) porId.delete(id);
+  }
+  return [...porId.values()];
+}
+
 // --- histórico: meses antigos guardados, um por chave (Key Value e disco) ---
 // Além do mês atual e do anterior, guarda HISTORICO_MESES meses para trás. Cada
 // mês é baixado uma vez, fora do expediente, e revisto a cada 14 dias (a situação
@@ -496,7 +511,7 @@ async function calcularRanking(inicio, fim) {
     // Sem a lista de vendidos (bloqueio no meio da busca), o ranking sai mesmo assim
     // com os leads já baixados; só as vendas ficam marcadas como indisponíveis.
     // O ranking não espera a lista: sai sem as vendas e a busca segue em segundo plano.
-    let vendidos = vendidosCache?.rows, semVendas = false;
+    let vendidos = vendidosCache ? vendidosCompletos() : null, semVendas = false;
     if (!vendidos) {
       buscarVendidosRecentes().catch(() => {});
       vendidos = []; semVendas = true;
@@ -560,7 +575,7 @@ function janelasEvolucao(hoje = new Date()) {
 function evolucaoAtual() {
   if (memo.has("evolucao")) return memo.get("evolucao");
   if (!baseAtual || !baseAnterior || !vendidosCache) return null;
-  const data = agregarEvolucao({ leads: [...baseAnterior.rows, ...baseAtual.rows], vendidos: vendidosCache.rows, janelas: janelasEvolucao() });
+  const data = agregarEvolucao({ leads: [...baseAnterior.rows, ...baseAtual.rows], vendidos: vendidosCompletos(), janelas: janelasEvolucao() });
   data.geradoEm = new Date(Math.max(baseAtual.ts, baseAtual.tsHoje || 0)).toISOString();
   memo.set("evolucao", data);
   return data;
@@ -754,7 +769,11 @@ const server = createServer(async (req, res) => {
         if (nivel === 4 && String(l.etapa ?? "") !== "4") foraDaEtapa.push({ id: l.id, corretor: l.nome_corretor, situacao: l.nome_situacao, etapa: l.etapa, nomeEtapa: l.nome_etapa, captura: dia(l.data_captura), vendidoPerdido: dia(l.data_vendido_perdido), valorVendido: l.valor_vendido, motivoPerda: l.motivo_perda });
       }
       res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
-      return res.end(JSON.stringify({ leads: vistos.size, situacoes: [...situacoes.values()].sort((a, b) => b.qtd - a.qtd), vendaForaDaEtapa: foraDaEtapa }));
+      const naLista = new Set((vendidosCache?.rows || []).map((r) => String(r.id)));
+      const desde = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
+      const vendidosRecentes = vendidosCompletos().filter((l) => dia(l.data_captura) >= desde || dia(l.data_vendido_perdido) >= desde)
+        .map((l) => ({ id: l.id, corretor: l.nome_corretor, captura: dia(l.data_captura), dataVenda: dia(l.data_vendido_perdido), valorVendido: l.valor_vendido, naListaDeVendidos: naLista.has(String(l.id)) }));
+      return res.end(JSON.stringify({ leads: vistos.size, situacoes: [...situacoes.values()].sort((a, b) => b.qtd - a.qtd), vendaForaDaEtapa: foraDaEtapa, vendidosRecentes }));
     }
 
     if (url.pathname === "/api/equipes") {
