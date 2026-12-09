@@ -763,7 +763,7 @@ const server = createServer(async (req, res) => {
       const sem = (rows) => rows.map(({ nome_pessoa, telefone_pessoa, ...r }) => r);
       const b = (x) => x && { inicio: x.inicio, fim: x.fim, ts: x.ts, tsHoje: x.tsHoje, rows: sem(x.rows) };
       return json(res, 200, { agora: new Date().toISOString(), baseAtual: b(baseAtual), baseAnterior: b(baseAnterior),
-        vendidosLista: vendidosCache && { ts: vendidosCache.ts, rows: sem(vendidosCache.rows) }, vendidosCompletos: sem(vendidosCompletos()), alertaDias: ALERTA_DIAS });
+        vendidosLista: vendidosCache && { ts: vendidosCache.ts, rows: sem(vendidosCache.rows) }, historico: [...historico.values()].map(b), vendidosCompletos: sem(vendidosCompletos()), alertaDias: ALERTA_DIAS });
     }
     if (url.pathname === "/api/diagnostico/vendas") {
       const vistos = new Set(), situacoes = new Map(), foraDaEtapa = [];
