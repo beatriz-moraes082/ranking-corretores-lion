@@ -23,7 +23,6 @@ const DIM_DESC = {
   vendas: "Nº de vendas fechadas (leads que viraram venda).",
   propostas: "Nº de leads recebidos no período que chegaram em Proposta (ou já viraram venda).",
   conversao: "Vendas ÷ leads recebidos.",
-  contato: "Tempo entre a captura do lead e a qualificação, quanto menor, mais rápido o 1º contato.",
   mov: "Leads trabalhados ÷ leads recebidos (saíram de 'novos').",
   consist: "Leads parados +15 dias por lead, quanto menos, melhor.",
 };
@@ -64,15 +63,15 @@ const DIMS = [
   { key: "volume", label: "Volume", short: "Volume", raw: (c) => c.leads, disp: (c) => `${c.leads} leads` },
   { key: "vendas", label: "Vendas", short: "Vendas", raw: (c) => c.vendas, disp: (c) => `${c.vendas} vendas` },
   { key: "conversao", label: "Conversão", short: "Conv.", raw: (c) => c.conversao, disp: (c) => `${c.conversao}%` },
-  { key: "contato", label: "1º contato", short: "1º contato", raw: (c) => (c.tempoQualifHoras == null ? null : -c.tempoQualifHoras), disp: (c) => (c.tempoQualifHoras == null ? "n/d" : `${c.tempoQualifHoras}h`) },
   { key: "mov", label: "Movimentação", short: "Movim.", raw: (c) => (c.leads ? c.movimentados / c.leads : 0), disp: (c) => `${Math.round((c.leads ? c.movimentados / c.leads : 0) * 100)}%` },
   { key: "consist", label: "Consistência", short: "Consist.", raw: (c) => (c.leads ? -(c.parados15d / c.leads) : 0), disp: (c) => `${c.parados15d} parados` },
 ];
-// Score: volume, movimentação e 1º contato ficam só no radar (o pré-atendimento é
+// Score: volume e movimentação ficam só no radar (o pré-atendimento é
 // da recepção, o corretor já recebe o lead qualificado). Proposta entra com peso alto porque
 // acontece mais que venda e converte bem, mostra quem está construindo resultado.
 const DIM_PROPOSTAS = { key: "propostas", label: "Propostas", short: "Propostas", raw: (c) => c.propostas || 0, disp: (c) => `${c.propostas || 0} proposta${c.propostas === 1 ? "" : "s"}` };
-const SCORE_DIMS = [DIMS[1], DIM_PROPOSTAS, DIMS[2], DIMS[5]];
+const dimPorChave = (k) => DIMS.find((d) => d.key === k);
+const SCORE_DIMS = [dimPorChave("vendas"), DIM_PROPOSTAS, dimPorChave("conversao"), dimPorChave("consist")];
 const PESOS = { vendas: 0.35, propostas: 0.3, conversao: 0.2, consist: 0.15 };
 
 function calcularPerfis(corretores) {
@@ -341,7 +340,7 @@ function renderRanking(d, perfis) {
           <div><b>${p.c.vendas}</b><span>vendas</span></div>
           <div><b>${p.c.propostas || 0}</b><span>propostas</span></div>
           <div><b>${p.c.conversao}%</b><span>conv.</span></div>
-          <div><b>${p.c.tempoQualifHoras == null ? "n/d" : p.c.tempoQualifHoras + "h"}</b><span>1º contato</span></div>
+          <div><b>${p.c.parados15d || 0}</b><span>parados</span></div>
         </div>
       </div>`;
     }).join("");
@@ -353,15 +352,14 @@ function renderRanking(d, perfis) {
   const cols = [
     { key: "score", lab: "Score" },
     { key: "leads", lab: "Leads" },
-    { key: "contato", lab: "1º contato" },
     { key: "propostas", lab: "Propostas" },
     { key: "vendas", lab: "Vendas" },
     { key: "vgv", lab: "VGV", hide: true },
     { key: "conversao", lab: "Conversão" },
     { key: "parados15d", lab: "Parados +15d" },
   ];
-  const valOrd = (p, key) => key === "score" ? p.score : key === "contato" ? (p.c.tempoQualifHoras == null ? 1e9 : p.c.tempoQualifHoras) : p.c[key] ?? 0;
-  const asc = estado.ord === "contato" || estado.ord === "parados15d"; // menor é melhor
+  const valOrd = (p, key) => key === "score" ? p.score : p.c[key] ?? 0;
+  const asc = estado.ord === "parados15d"; // menor é melhor
   const ordenado = [...perfis].sort((a, b) => {
     const x = valOrd(a, estado.ord), y = valOrd(b, estado.ord);
     return asc ? x - y : y - x;
@@ -386,7 +384,6 @@ function renderRanking(d, perfis) {
       </div></td>
       <td><span class="score-cell">${p.score}</span><span class="mini-bar"><i style="width:${(p.score / maxScore) * 100}%"></i></span></td>
       <td><span class="cell-num">${p.c.leads}</span></td>
-      <td><span class="cell-num">${p.c.tempoQualifHoras == null ? "n/d" : p.c.tempoQualifHoras + "h"}</span></td>
       <td><span class="cell-num">${p.c.propostas || 0}</span></td>
       <td><span class="cell-num">${p.c.vendas}</span></td>
       <td class="hide-sm"><span class="cell-num">${brlK(p.c.vgv)}</span></td>
@@ -464,7 +461,7 @@ function radarCardHTML(p, i) {
   return `<div class="radar-card anim" style="animation-delay:${Math.min(i, 11) * 45}ms">
     <div class="radar-hd">
       <span class="rk-av" style="background:linear-gradient(150deg,${cor},${cor}bb)">${iniciais(p.c.nome)}</span>
-      <div><div class="n">${p.c.nome.trim()}</div><div class="s">score ${p.score} · ${p.c.vendas} vendas · 1º contato ${p.c.tempoQualifHoras == null ? "n/d" : p.c.tempoQualifHoras + "h"}</div></div>
+      <div><div class="n">${p.c.nome.trim()}</div><div class="s">score ${p.score} · ${p.c.vendas} vendas · ${DIM_PROPOSTAS.disp(p.c)}</div></div>
     </div>
     ${radarSVG(p.dims, cor)}
     <div class="radar-legend">
@@ -495,7 +492,7 @@ function renderPerfil(perfis) {
   }
 
   const sec = document.createElement("section");
-  sec.innerHTML = `<div class="secao-hd" style="margin-top:6px"><h2>Perfil comportamental</h2><span>${perfis.length} corretores · 6 dimensões, normalizadas entre os corretores do período · Volume, Movimentação e 1º contato ficam só aqui, fora do score</span></div>
+  sec.innerHTML = `<div class="secao-hd" style="margin-top:6px"><h2>Perfil comportamental</h2><span>${perfis.length} corretores · ${DIMS.length} dimensões, normalizadas entre os corretores do período · Volume e Movimentação ficam só aqui, fora do score</span></div>
     ${grupos.length > 1 ? `<nav class="pf-atalhos">${grupos.map((g) => `<a href="#pf-${g.id}" class="pf-atalho" data-abre="${g.id}">${esc(g.nome)} <b>${g.membros.length}</b></a>`).join("")}<button type="button" class="pf-atalho pf-todos" id="pfTodos">${grupos.every((g) => estado.pfAbertos?.has(g.id)) ? "Fechar todas" : "Abrir todas"}</button></nav>` : ""}`;
   // Cada equipe é um tópico que abre e fecha; o que estava aberto continua aberto
   // quando a tela se atualiza sozinha.
@@ -614,7 +611,7 @@ function renderMetodo(perfis) {
   cardC.innerHTML = `<ul class="caveats">
     <li><b>É relativo, não absoluto.</b> O mesmo corretor pode ter score diferente se você muda o período ou o conjunto de colegas comparados.</li>
     <li><b>Consistência</b> é medida por lead: um corretor com muitos leads e alguns parados pode pontuar melhor que outro com poucos leads e vários parados.</li>
-    <li><b>Volume, Movimentação e 1º contato não entram no score.</b> O pré-atendimento é feito pela recepção e o corretor já recebe o lead qualificado: quantos leads ele recebe e o tempo da captura até a qualificação não dependem dele. Os três continuam no perfil comportamental e na tabela, como informação (dá pra ver, por exemplo, quem recebe muito e converte pouco).</li>
+    <li><b>Volume e Movimentação não entram no score.</b> O pré-atendimento é feito pela recepção e o corretor já recebe o lead qualificado: quantos leads ele recebe não depende dele. Os dois continuam no perfil comportamental e na tabela, como informação (dá pra ver, por exemplo, quem recebe muito e converte pouco).</li>
     <li><b>Propostas</b> tem peso alto porque acontece com mais frequência que a venda e converte bem: mostra quem está construindo resultado antes do fechamento. Conta os leads recebidos no período que estão em Proposta ou já viraram venda.</li>
     <li><b>Os pesos são ajustáveis.</b> Se para a Lion vale mais proposta, ou punir mais os leads parados, é só recalibrar.</li>
   </ul>

@@ -25,9 +25,9 @@ poucos minutos você recebe um link fixo (ex.: `https://elite-lion.onrender.com`
   leads parados +15 dias, com números animados.
 - **🏆 Pódio do período** — top 3 corretores por *Score de Performance*.
 - **Ranking completo** — tabela ordenável por Score, vendas, VGV, conversão, leads,
-  1º contato e parados +15d. Linha do líder destacada.
-- **Perfil comportamental** — um radar por corretor com 6 dimensões (Volume, Vendas,
-  Conversão, 1º contato, Movimentação, Consistência) e destaques de **fortes** e
+  propostas e parados +15d. Linha do líder destacada.
+- **Perfil comportamental** — um radar por corretor com 5 dimensões (Volume, Vendas,
+  Conversão, Movimentação, Consistência) e destaques de **fortes** e
   **a melhorar** — inspirado no perfil de SDRs.
 - **🚨 Leads parados +15 dias** — ativos sem movimentação há +15 dias, com nome,
   telefone e corretor responsável.
@@ -45,7 +45,7 @@ poucos minutos você recebe um link fixo (ex.: `https://elite-lion.onrender.com`
 
 Índice de 0 a 100 que combina, normalizado entre os corretores do período:
 vendas (35%), propostas (30%), conversão (20%) e consistência (15%).
-É o que ordena o pódio e o ranking por padrão. Volume, movimentação e 1º contato ficam só
+É o que ordena o pódio e o ranking por padrão. Volume e movimentação ficam só
 no perfil comportamental: o pré-atendimento é da recepção e o corretor já recebe o lead
 qualificado.
 
@@ -70,8 +70,9 @@ A API do Supremo não tem equipe nem gerente, então elas ficam em `equipes.json
 Os nomes são comparados sem acento e sem diferenciar maiúsculas. Com a lista vazia, o
 seletor some e o painel mostra a imobiliária toda.
 
-> **1º contato** = tempo entre a captura do lead e a qualificação (quando o time faz o
-> primeiro contato). Quanto menor, mais rápido o lead é atendido.
+> O **1º contato** saiu do painel em 09/12/2026: o Supremo só registra quando o lead muda
+> de etapa, não quando o corretor fala com o cliente, então o número não mostrava o
+> atendimento real.
 
 ### Login dos gerentes e link da TV
 

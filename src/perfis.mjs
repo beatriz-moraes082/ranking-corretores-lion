@@ -5,13 +5,13 @@
 //
 // Cada dimensão vira 0-100 entre os corretores com lead no período (o melhor do
 // grupo = 100, o pior = 0). Score = soma ponderada de vendas, propostas,
-// conversão e consistência. Volume, movimentação e 1º contato ficam só no radar.
+// conversão e consistência. Volume e movimentação ficam só no radar.
+// O 1º contato saiu (09/12/2026): media a passagem de etapa, não o contato real.
 
 export const DIMS = {
   volume: (c) => c.leads,
   vendas: (c) => c.vendas,
   conversao: (c) => c.conversao,
-  contato: (c) => (c.tempoQualifHoras == null ? null : -c.tempoQualifHoras),
   mov: (c) => (c.leads ? c.movimentados / c.leads : 0),
   consist: (c) => (c.leads ? -(c.parados15d / c.leads) : 0),
   propostas: (c) => c.propostas || 0,
