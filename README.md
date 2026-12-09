@@ -45,6 +45,9 @@ poucos minutos você recebe um link fixo (ex.: `https://elite-lion.onrender.com`
 
 Índice de 0 a 100 que combina, normalizado entre os corretores do período:
 vendas (35%), propostas (30%), conversão (20%) e consistência (15%).
+Consistência = leads parados há mais de 15 dias ÷ leads do corretor nos últimos 45 dias
+(mesma janela nos dois lados; até 09/12/2026 dividia pelos leads do período, o que
+punia quem recebeu poucos leads no mês).
 É o que ordena o pódio e o ranking por padrão. Volume e movimentação ficam só
 no perfil comportamental: o pré-atendimento é da recepção e o corretor já recebe o lead
 qualificado.

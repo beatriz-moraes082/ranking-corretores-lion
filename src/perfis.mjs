@@ -13,7 +13,8 @@ export const DIMS = {
   vendas: (c) => c.vendas,
   conversao: (c) => c.conversao,
   mov: (c) => (c.leads ? c.movimentados / c.leads : 0),
-  consist: (c) => (c.leads ? -(c.parados15d / c.leads) : 0),
+  // parados ÷ leads do corretor na mesma janela dos parados (últimos 45 dias), desde 09/12/2026
+  consist: (c) => (c.leadsJanelaParados ? -(c.parados15d / c.leadsJanelaParados) : c.leads ? -(c.parados15d / c.leads) : 0),
   propostas: (c) => c.propostas || 0,
 };
 export const PESOS = { vendas: 0.35, propostas: 0.3, conversao: 0.2, consist: 0.15 };

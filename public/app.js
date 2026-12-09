@@ -24,7 +24,7 @@ const DIM_DESC = {
   propostas: "Nº de leads recebidos no período que chegaram em Proposta (ou já viraram venda).",
   conversao: "Vendas ÷ leads recebidos.",
   mov: "Leads trabalhados ÷ leads recebidos (saíram de 'novos').",
-  consist: "Leads parados +15 dias por lead, quanto menos, melhor.",
+  consist: "Fatia da carteira dos últimos 45 dias que está parada há +15 dias. Quanto menos, melhor.",
 };
 
 /* ---------- tema ---------- */
@@ -64,7 +64,7 @@ const DIMS = [
   { key: "vendas", label: "Vendas", short: "Vendas", raw: (c) => c.vendas, disp: (c) => `${c.vendas} vendas` },
   { key: "conversao", label: "Conversão", short: "Conv.", raw: (c) => c.conversao, disp: (c) => `${c.conversao}%` },
   { key: "mov", label: "Movimentação", short: "Movim.", raw: (c) => (c.leads ? c.movimentados / c.leads : 0), disp: (c) => `${Math.round((c.leads ? c.movimentados / c.leads : 0) * 100)}%` },
-  { key: "consist", label: "Consistência", short: "Consist.", raw: (c) => (c.leads ? -(c.parados15d / c.leads) : 0), disp: (c) => `${c.parados15d} parados` },
+  { key: "consist", label: "Consistência", short: "Consist.", raw: (c) => (c.leadsJanelaParados ? -(c.parados15d / c.leadsJanelaParados) : c.leads ? -(c.parados15d / c.leads) : 0), disp: (c) => `${c.parados15d} parados${c.leadsJanelaParados ? ` de ${c.leadsJanelaParados}` : ""}` },
 ];
 // Score: volume e movimentação ficam só no radar (o pré-atendimento é
 // da recepção, o corretor já recebe o lead qualificado). Proposta entra com peso alto porque
@@ -612,7 +612,7 @@ function renderMetodo(perfis) {
   cardC.className = "card";
   cardC.innerHTML = `<ul class="caveats">
     <li><b>É relativo, não absoluto.</b> O mesmo corretor pode ter score diferente se você muda o período ou o conjunto de colegas comparados.</li>
-    <li><b>Consistência</b> é medida por lead: um corretor com muitos leads e alguns parados pode pontuar melhor que outro com poucos leads e vários parados.</li>
+    <li><b>Consistência</b> é a fatia da carteira parada: leads parados há mais de 15 dias divididos pelos leads que o corretor recebeu nos últimos 45 dias. As duas pontas usam a mesma janela, então não muda com o período escolhido e não pune quem recebeu poucos leads no mês.</li>
     <li><b>Volume e Movimentação não entram no score.</b> O pré-atendimento é feito pela recepção e o corretor já recebe o lead qualificado: quantos leads ele recebe não depende dele. Os dois continuam no perfil comportamental e na tabela, como informação (dá pra ver, por exemplo, quem recebe muito e converte pouco).</li>
     <li><b>Propostas</b> tem peso alto porque acontece com mais frequência que a venda e converte bem: mostra quem está construindo resultado antes do fechamento. Conta os leads recebidos no período que estão em Proposta ou já viraram venda.</li>
     <li><b>Os pesos são ajustáveis.</b> Se para a Lion vale mais proposta, ou punir mais os leads parados, é só recalibrar.</li>

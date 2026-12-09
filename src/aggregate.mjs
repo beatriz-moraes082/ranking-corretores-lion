@@ -103,10 +103,15 @@ function somarNoFunil(funil, nivel) {
 export function escanearParados(leads, agora, diasLimite = 15) {
   const alertas = [];
   const porCorretor = new Map();
+  // Carteira na mesma janela dos parados (sem duplicados): é o denominador da
+  // consistência. Antes dividia pelos leads do período escolhido, que é outra
+  // janela, e quem recebeu pouco no mês ficava com mais parados que leads.
+  const carteira = new Map();
   for (const l of leads) {
-    if ((l.nome_status || "").toUpperCase() !== "ATIVO") continue;
     const corretor = nomeLimpo(l.nome_corretor);
     if (ehPseudo(corretor)) continue;
+    if (!ehDuplicado(l)) carteira.set(corretor, (carteira.get(corretor) || 0) + 1);
+    if ((l.nome_status || "").toUpperCase() !== "ATIVO") continue;
     const ult = [
       parseData(l.data_ultima_interacao),
       parseData(l.data_com_corretor),
@@ -130,7 +135,7 @@ export function escanearParados(leads, agora, diasLimite = 15) {
     });
   }
   alertas.sort((a, b) => b.diasParado - a.diasParado);
-  return { alertas, porCorretor: Object.fromEntries(porCorretor) };
+  return { alertas, porCorretor: Object.fromEntries(porCorretor), carteira: Object.fromEntries(carteira) };
 }
 
 // Entrada:

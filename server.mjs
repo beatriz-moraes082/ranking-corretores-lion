@@ -553,7 +553,7 @@ function aplicarAlertas(data) {
   if (a) {
     data.alertas = a.alertas;
     data.resumo.parados15d = a.alertas.length;
-    for (const c of data.corretores) c.parados15d = a.porCorretor[c.nome] || 0;
+    for (const c of data.corretores) { c.parados15d = a.porCorretor[c.nome] || 0; c.leadsJanelaParados = a.carteira?.[c.nome] || 0; }
   }
   return data;
 }
