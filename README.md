@@ -44,7 +44,10 @@ poucos minutos você recebe um link fixo (ex.: `https://elite-lion.onrender.com`
 ### Score de Performance
 
 Índice de 0 a 100 que combina, normalizado entre os corretores do período:
-vendas (35%), propostas (30%), conversão (20%) e consistência (15%).
+vendas (35%), análises de crédito (30%), conversão (20%) e consistência (15%).
+Análises de crédito = leads do período que chegaram em Análise/Agendamento ou foram além
+(Visita, Proposta, Venda). Substituiu Propostas em 09/12/2026: quase ninguém registra
+proposta no Supremo.
 Consistência = leads parados há mais de 15 dias ÷ leads do corretor nos últimos 45 dias
 Leads em Retrabalho não contam para o corretor (leads, conversão, funil, parados e score):
 a cadência passou para a equipe de suporte em 12/2026. Aparecem só em "Fora do funil".

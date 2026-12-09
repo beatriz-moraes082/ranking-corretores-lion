@@ -584,7 +584,7 @@ body.modo-tv > :not(#tv):not(script) { display: none !important; }
   -webkit-font-smoothing: antialiased;
 }
 /* uma cor de destaque por tela (fundo sempre o mesmo) */
-.tv[data-tema="propostas"] { --ac: #4f7a5f; --c3: #c8d6c9; }
+.tv[data-tema="propostas"], .tv[data-tema="analises"] { --ac: #4f7a5f; --c3: #c8d6c9; }
 .tv[data-tema="vendas"] { --ac: #94691f; --c3: #e3d2b0; }
 .tv[data-tema="parados"] { --ac: #b8392a; }
 

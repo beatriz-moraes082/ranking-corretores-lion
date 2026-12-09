@@ -306,6 +306,8 @@ export function agregar({ leadsPeriodo, vendidos, periodo, agora }) {
       // funil da coorte (leads recebidos no periodo): [Qualificado, Agend/Credito, Visita, Proposta, Venda]
       funil: c.funil,
       propostas: c.funil[3],
+      // chegaram em Análise/Agendamento (ou foram além): entra no score desde 09/12/2026
+      analises: c.funil[1],
       // onde estão agora os leads recebidos no período, por situação do Supremo
       situacoes: c.situacoes,
       retrabalho: c.retrabalho,

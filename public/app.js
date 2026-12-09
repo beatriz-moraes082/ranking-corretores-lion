@@ -22,6 +22,7 @@ const DIM_DESC = {
   volume: "Nº de leads recebidos no período (sem os que estão em Retrabalho).",
   vendas: "Nº de vendas fechadas (leads que viraram venda).",
   propostas: "Nº de leads recebidos no período que chegaram em Proposta (ou já viraram venda).",
+  analises: "Nº de leads recebidos no período que chegaram em Análise/Agendamento (ou já foram para Visita, Proposta ou Venda).",
   conversao: "Vendas ÷ leads recebidos.",
   mov: "Leads trabalhados ÷ leads recebidos (saíram de 'novos').",
   consist: "Fatia da carteira dos últimos 45 dias que está parada há +15 dias. Quanto menos, melhor.",
@@ -69,10 +70,12 @@ const DIMS = [
 // Score: volume e movimentação ficam só no radar (o pré-atendimento é
 // da recepção, o corretor já recebe o lead qualificado). Proposta entra com peso alto porque
 // acontece mais que venda e converte bem, mostra quem está construindo resultado.
-const DIM_PROPOSTAS = { key: "propostas", label: "Propostas", short: "Propostas", raw: (c) => c.propostas || 0, disp: (c) => `${c.propostas || 0} proposta${c.propostas === 1 ? "" : "s"}` };
+// Análises de crédito no lugar de Propostas desde 09/12/2026 (quase ninguém registra proposta no Supremo).
+const nAnalises = (c) => c.analises ?? c.funil?.[1] ?? 0;
+const DIM_ANALISES = { key: "analises", label: "Análises de crédito", short: "Análises", raw: nAnalises, disp: (c) => `${nAnalises(c)} análise${nAnalises(c) === 1 ? "" : "s"}` };
 const dimPorChave = (k) => DIMS.find((d) => d.key === k);
-const SCORE_DIMS = [dimPorChave("vendas"), DIM_PROPOSTAS, dimPorChave("conversao"), dimPorChave("consist")];
-const PESOS = { vendas: 0.35, propostas: 0.3, conversao: 0.2, consist: 0.15 };
+const SCORE_DIMS = [dimPorChave("vendas"), DIM_ANALISES, dimPorChave("conversao"), dimPorChave("consist")];
+const PESOS = { vendas: 0.35, analises: 0.3, conversao: 0.2, consist: 0.15 };
 
 function calcularPerfis(corretores) {
   // O servidor manda a nota (score) e as dimensões já calculadas com a imobiliária
@@ -93,7 +96,7 @@ function calcularPerfis(corretores) {
   if (!cohort.length) return [];
   // min/max por dimensão (ignora null)
   const stats = {};
-  const TODAS = [...DIMS, DIM_PROPOSTAS];
+  const TODAS = [...DIMS, DIM_ANALISES];
   for (const d of TODAS) {
     const vals = cohort.map((c) => d.raw(c)).filter((v) => v != null);
     stats[d.key] = { min: Math.min(...vals), max: Math.max(...vals) };
@@ -328,7 +331,7 @@ function renderRanking(d, perfis) {
     const medals = ["1º", "2º", "3º"];
     const sec = document.createElement("section");
     sec.className = "secao";
-    sec.innerHTML = `<div class="secao-hd"><h2>Pódio do período</h2><span>score = mix de vendas, propostas, conversão e consistência</span></div>`;
+    sec.innerHTML = `<div class="secao-hd"><h2>Pódio do período</h2><span>score = mix de vendas, análises de crédito, conversão e consistência</span></div>`;
     const grid = document.createElement("div");
     grid.className = "podio";
     grid.innerHTML = ordemVisual.map((idx) => {
@@ -340,7 +343,7 @@ function renderRanking(d, perfis) {
         <div class="pod-score" data-cu="${p.score}">0<small> pts</small></div>
         <div class="pod-stats">
           <div><b>${p.c.vendas}</b><span>vendas</span></div>
-          <div><b>${p.c.propostas || 0}</b><span>propostas</span></div>
+          <div><b>${nAnalises(p.c)}</b><span>${nAnalises(p.c) === 1 ? "análise" : "análises"}</span></div>
           <div><b>${p.c.conversao}%</b><span>conv.</span></div>
           <div><b>${p.c.parados15d || 0}</b><span>parados</span></div>
         </div>
@@ -354,7 +357,7 @@ function renderRanking(d, perfis) {
   const cols = [
     { key: "score", lab: "Score" },
     { key: "leads", lab: "Leads" },
-    { key: "propostas", lab: "Propostas" },
+    { key: "analises", lab: "Análises" },
     { key: "vendas", lab: "Vendas" },
     { key: "vgv", lab: "VGV", hide: true },
     { key: "conversao", lab: "Conversão" },
@@ -382,11 +385,11 @@ function renderRanking(d, perfis) {
       <td><div class="rk">
         <span class="rk-pos ${i < 3 ? "m" : ""}">${i + 1}º</span>
         <span class="rk-av" style="background:linear-gradient(150deg,${cor},${cor}bb)">${iniciais(p.c.nome)}</span>
-        <span><span class="rk-nome">${p.c.nome.trim()}</span><br><span class="rk-sub">${p.c.leads} leads · ${DIM_PROPOSTAS.disp(p.c)}</span></span>
+        <span><span class="rk-nome">${p.c.nome.trim()}</span><br><span class="rk-sub">${p.c.leads} leads · ${DIM_ANALISES.disp(p.c)}</span></span>
       </div></td>
       <td><span class="score-cell">${p.score}</span><span class="mini-bar"><i style="width:${(p.score / maxScore) * 100}%"></i></span></td>
       <td><span class="cell-num">${p.c.leads}</span></td>
-      <td><span class="cell-num">${p.c.propostas || 0}</span></td>
+      <td><span class="cell-num">${nAnalises(p.c)}</span></td>
       <td><span class="cell-num">${p.c.vendas}</span></td>
       <td class="hide-sm"><span class="cell-num">${brlK(p.c.vgv)}</span></td>
       <td><span class="pill ${p.c.conversao >= 3 ? "g" : "n"}">${p.c.conversao}%</span></td>
@@ -463,7 +466,7 @@ function radarCardHTML(p, i) {
   return `<div class="radar-card anim" style="animation-delay:${Math.min(i, 11) * 45}ms">
     <div class="radar-hd">
       <span class="rk-av" style="background:linear-gradient(150deg,${cor},${cor}bb)">${iniciais(p.c.nome)}</span>
-      <div><div class="n">${p.c.nome.trim()}</div><div class="s">score ${p.score} · ${p.c.vendas} vendas · ${DIM_PROPOSTAS.disp(p.c)}</div></div>
+      <div><div class="n">${p.c.nome.trim()}</div><div class="s">score ${p.score} · ${p.c.vendas} vendas · ${DIM_ANALISES.disp(p.c)}</div></div>
     </div>
     ${radarSVG(p.dims, cor)}
     <div class="radar-legend">
@@ -614,8 +617,8 @@ function renderMetodo(perfis) {
     <li><b>É relativo, não absoluto.</b> O mesmo corretor pode ter score diferente se você muda o período ou o conjunto de colegas comparados.</li>
     <li><b>Consistência</b> é a fatia da carteira parada: leads parados há mais de 15 dias divididos pelos leads que o corretor recebeu nos últimos 45 dias. As duas pontas usam a mesma janela, então não muda com o período escolhido e não pune quem recebeu poucos leads no mês.</li>
     <li><b>Volume e Movimentação não entram no score.</b> O pré-atendimento é feito pela recepção e o corretor já recebe o lead qualificado: quantos leads ele recebe não depende dele. Os dois continuam no perfil comportamental e na tabela, como informação (dá pra ver, por exemplo, quem recebe muito e converte pouco).</li>
-    <li><b>Propostas</b> tem peso alto porque acontece com mais frequência que a venda e converte bem: mostra quem está construindo resultado antes do fechamento. Conta os leads recebidos no período que estão em Proposta ou já viraram venda.</li>
-    <li><b>Os pesos são ajustáveis.</b> Se para a Lion vale mais proposta, ou punir mais os leads parados, é só recalibrar.</li>
+    <li><b>Análises de crédito</b> tem peso alto porque acontece com mais frequência que a venda e mostra quem está construindo resultado antes do fechamento. Conta os leads recebidos no período que chegaram em Análise/Agendamento ou já foram além (Visita, Proposta ou Venda). Entrou no lugar de Propostas em 09/12/2026, porque quase nenhum corretor registra proposta no Supremo.</li>
+    <li><b>Os pesos são ajustáveis.</b> Se para a Lion vale mais análise, ou punir mais os leads parados, é só recalibrar.</li>
   </ul>
   </div>`;
   cav.appendChild(cardC);
@@ -966,7 +969,7 @@ function telasTV(d) {
           <div class="tvb-dq-score"><b>${p1.score}</b><span>pontos<br>de 100</span></div>
         </div>
         <div class="tvb-dq-lado">
-          ${stat(p1.c.propostas || 0, "proposta", "propostas")}
+          ${stat(nAnalises(p1.c), "análise de crédito", "análises de crédito")}
           ${stat(p1.c.vendas, "venda fechada", "vendas fechadas")}
           ${stat(p1.c.leads, "lead recebido", "leads recebidos")}
           <div class="tvb-dq-cola">${p2 ? `<span>2º ${tvNome(p2.c.nome)} <b>${p2.score}</b></span>` : ""}${p3 ? `<span>3º ${tvNome(p3.c.nome)} <b>${p3.score}</b></span>` : ""}</div>
@@ -979,20 +982,20 @@ function telasTV(d) {
   if (perfis.length) {
     telas.push({
       id: "score", nome: "Ranking geral", titulo: "Ranking geral", sub: sub(`${perfis.length} corretores`),
-      rodape: "Score de 0 a 100 · vendas 35% · propostas 30% · conversão 20% · leads em dia 15%",
+      rodape: "Score de 0 a 100 · vendas 35% · análises 30% · conversão 20% · leads em dia 15%",
       html: telaRanking({ lista: perfis.map((p) => ({ nome: p.c.nome, score: p.score })), valor: (c) => c.score, fmt: num, unid: () => "pts" }),
     });
   }
 
-  // 3) propostas
-  const comProposta = cs.filter((x) => (x.propostas || 0) > 0).sort((a, b) => b.propostas - a.propostas);
-  if (comProposta.length) {
+  // 3) análises de crédito
+  const comAnalise = cs.filter((x) => nAnalises(x) > 0).sort((a, b) => nAnalises(b) - nAnalises(a));
+  if (comAnalise.length) {
     telas.push({
-      id: "propostas", nome: "Propostas", titulo: "Quem mais fez propostas", sub: sub(`${comProposta.length} ${comProposta.length === 1 ? "corretor" : "corretores"}`),
-      rodape: "Conta os leads do período que chegaram em Proposta ou já viraram venda",
+      id: "analises", nome: "Análises de crédito", titulo: "Quem mais levou para análise de crédito", sub: sub(`${comAnalise.length} ${comAnalise.length === 1 ? "corretor" : "corretores"}`),
+      rodape: "Conta os leads do período que chegaram em Análise/Agendamento ou foram além",
       html: telaRanking({
-        lista: comProposta, valor: (c) => c.propostas, fmt: num, unid: (v) => (v === 1 ? "proposta" : "propostas"),
-        vazioDir: "Proposta vale 30% do score. Cada proposta registrada no Supremo leva você pra cima no ranking.",
+        lista: comAnalise, valor: nAnalises, fmt: num, unid: (v) => (v === 1 ? "análise" : "análises"),
+        vazioDir: "Análise de crédito vale 30% do score. Cada lead que você leva para análise no Supremo te sobe no ranking.",
       }),
     });
   }

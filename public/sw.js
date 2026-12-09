@@ -1,7 +1,7 @@
 // Service worker do Elite Lion: permite instalar o painel como app no celular.
 // Os dados (/api) vêm sempre da rede. O resto tenta a rede primeiro e só usa a
 // cópia guardada quando está sem internet, pra nunca mostrar versão velha.
-const CACHE = "elite-lion-v6";
+const CACHE = "elite-lion-v7";
 // "/" fica fora: com o login ligado ela pode redirecionar para /login.
 const SHELL = ["/styles.css", "/app.js", "/logo-lion-preto.png", "/logo-lion-branco.png", "/icons/icon-192.png"];
 

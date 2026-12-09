@@ -4,7 +4,7 @@
 // calculada antes de filtrar. Mesma regra que estava em public/app.js.
 //
 // Cada dimensão vira 0-100 entre os corretores com lead no período (o melhor do
-// grupo = 100, o pior = 0). Score = soma ponderada de vendas, propostas,
+// grupo = 100, o pior = 0). Score = soma ponderada de vendas, análises de crédito,
 // conversão e consistência. Volume e movimentação ficam só no radar.
 // O 1º contato saiu (09/12/2026): media a passagem de etapa, não o contato real.
 
@@ -16,8 +16,11 @@ export const DIMS = {
   // parados ÷ leads do corretor na mesma janela dos parados (últimos 45 dias), desde 09/12/2026
   consist: (c) => (c.leadsJanelaParados ? -(c.parados15d / c.leadsJanelaParados) : c.leads ? -(c.parados15d / c.leads) : 0),
   propostas: (c) => c.propostas || 0,
+  analises: (c) => c.analises ?? c.funil?.[1] ?? 0,
 };
-export const PESOS = { vendas: 0.35, propostas: 0.3, conversao: 0.2, consist: 0.15 };
+// Análises de crédito no lugar de Propostas desde 09/12/2026: quase nenhum corretor registra
+// proposta no Supremo (dez: 2 de 42), e a análise conta o lead que chegou nela ou foi além.
+export const PESOS = { vendas: 0.35, analises: 0.3, conversao: 0.2, consist: 0.15 };
 
 // Devolve um Map nome -> { dims, score } para os corretores com lead no período.
 export function calcularPerfis(corretores) {
