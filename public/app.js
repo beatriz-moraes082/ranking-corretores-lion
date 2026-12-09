@@ -19,7 +19,7 @@ const chave = (s) => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").
 
 // textos de como cada dimensão é medida (aba metodologia)
 const DIM_DESC = {
-  volume: "Nº de leads recebidos no período.",
+  volume: "Nº de leads recebidos no período (sem os que estão em Retrabalho).",
   vendas: "Nº de vendas fechadas (leads que viraram venda).",
   propostas: "Nº de leads recebidos no período que chegaram em Proposta (ou já viraram venda).",
   conversao: "Vendas ÷ leads recebidos.",
@@ -632,6 +632,7 @@ function renderMetodo(perfis) {
     <li><b>O funil tem as mesmas colunas do Supremo</b>, com os mesmos nomes e na mesma ordem: Novo Lead, Falar com equipe, Análise/Agendamento, Visita, Proposta e Venda.</li>
     <li><b>Cada lead conta numa coluna só:</b> a situação em que ele está agora no Supremo. Lead marcado como vendido conta em Venda.</li>
     <li><b>Fora do funil:</b> Retrabalho, Descarte e leads perdidos aparecem à parte e não entram na porcentagem dos leads em andamento.</li>
+    <li><b>Retrabalho não conta para o corretor.</b> Desde dezembro de 2026 essa cadência é da equipe de suporte: o lead em Retrabalho aparece no funil, em "Fora do funil", mas fica fora dos leads, da conversão, dos parados e do score do corretor.</li>
     <li><b>Funil = leads recebidos no período.</b> Mostra onde estão agora os leads capturados no intervalo escolhido. Por isso a coluna Venda pode ser menor que "Vendas fechadas", que conta pela data da venda, inclusive leads de meses anteriores.</li>
     <li><b>Leads duplicados ficam fora das contas.</b> Lead perdido no Supremo com o motivo "Lead Duplicado" é o mesmo cliente entrando de novo, então não conta em volume, conversão nem funil. Ele continua aparecendo nos motivos de perda.</li>
     <li><b>A API só mostra a situação atual,</b> sem o histórico. Se o corretor não atualiza a situação no Supremo, o lead continua na coluna antiga no painel também.</li>

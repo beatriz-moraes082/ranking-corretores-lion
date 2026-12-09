@@ -35,6 +35,10 @@ function ehPseudo(nome) {
 // Lead perdido como "Lead Duplicado": é o mesmo cliente entrando de novo (outro
 // formulário ou portal). Fica fora de volume, conversão e funil, senão o corretor
 // que recebe muito duplicado parece converter menos. Continua nos motivos de perda.
+export function ehRetrabalho(l) {
+  return situacaoSupremo(l) === "Retrabalho";
+}
+
 export function ehDuplicado(l) {
   return String(l.etapa ?? "") === "5" && semAcento(l.motivo_perda) === "lead duplicado";
 }
@@ -109,7 +113,9 @@ export function escanearParados(leads, agora, diasLimite = 15) {
   const carteira = new Map();
   for (const l of leads) {
     const corretor = nomeLimpo(l.nome_corretor);
-    if (ehPseudo(corretor)) continue;
+    // Retrabalho é da equipe de suporte desde 12/2026 (reunião de 09/12): não entra
+    // nos parados nem na carteira do corretor.
+    if (ehPseudo(corretor) || ehRetrabalho(l)) continue;
     if (!ehDuplicado(l)) carteira.set(corretor, (carteira.get(corretor) || 0) + 1);
     if ((l.nome_status || "").toUpperCase() !== "ATIVO") continue;
     const ult = [
@@ -157,7 +163,7 @@ export function agregar({ leadsPeriodo, vendidos, periodo, agora }) {
     if (!corretores.has(nome))
       corretores.set(nome, {
         nome, leads: 0, movimentados: 0, vendas: 0, vgv: 0,
-        perdidos: 0, ativos: 0, parados15d: 0, tempoQualifMin: [], funil: funilVazio(), situacoes: {},
+        perdidos: 0, ativos: 0, parados15d: 0, retrabalho: 0, tempoQualifMin: [], funil: funilVazio(), situacoes: {},
       });
     return corretores.get(nome);
   };
@@ -209,10 +215,15 @@ export function agregar({ leadsPeriodo, vendidos, periodo, agora }) {
     // Metricas por corretor (ignora buckets do sistema)
     if (!ehPseudo(corretor)) {
       const c = getC(corretor);
-      c.leads++;
-      somarNoFunil(c.funil, nivelFunil(l));
       const sit = situacaoSupremo(l);
       c.situacoes[sit] = (c.situacoes[sit] || 0) + 1;
+      // Retrabalho: a cadência é da equipe de suporte (reunião de 09/12/2026). O lead
+      // aparece em "Fora do funil", mas não conta nos leads, conversão, funil nem
+      // parados do corretor.
+      if (sit === "Retrabalho") c.retrabalho++;
+      else {
+      c.leads++;
+      somarNoFunil(c.funil, nivelFunil(l));
       if (etapa === "5") c.perdidos++;
       // "movimentado" = saiu de LEADS NOVOS (foi trabalhado)
       if (etapa !== "1") c.movimentados++;
@@ -242,6 +253,7 @@ export function agregar({ leadsPeriodo, vendidos, periodo, agora }) {
             });
           }
         }
+      }
       }
     }
 
@@ -296,6 +308,7 @@ export function agregar({ leadsPeriodo, vendidos, periodo, agora }) {
       propostas: c.funil[3],
       // onde estão agora os leads recebidos no período, por situação do Supremo
       situacoes: c.situacoes,
+      retrabalho: c.retrabalho,
     };
   });
 
@@ -370,7 +383,7 @@ export function agregarEvolucao({ leads, vendidos, janelas }) {
 
   for (const l of leads) {
     const corretor = nomeLimpo(l.nome_corretor);
-    if (ehPseudo(corretor) || ehDuplicado(l)) continue;
+    if (ehPseudo(corretor) || ehDuplicado(l) || ehRetrabalho(l)) continue;
     const d = parseData(l.data_captura);
     const nivel = nivelFunil(l);
     for (const [k, { ini, fim }] of Object.entries(lim)) {
